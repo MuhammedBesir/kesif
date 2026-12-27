@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-const A = "00000000-0000-0000-0000-00000000000a", B = "00000000-0000-0000-0000-00000000000b", C = "00000000-0000-0000-0000-00000000000c";
+const A = "00000000-0000-0000-0000-00000000000a", B = "00000000-0000-0000-0000-00000000000b", C = "00000000-0000-0000-0000-00000000000c", D = "00000000-0000-0000-0000-00000000000d";
 let db: PGlite;
 let code: string;
 
@@ -21,10 +21,15 @@ beforeAll(async () => {
     create role anon; create role authenticated; create role service_role bypassrls;
     create schema auth;
     create table auth.users (id uuid primary key, raw_user_meta_data jsonb);
+    create table auth.identities (user_id uuid, provider text, identity_data jsonb);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.sub', true), '')::uuid $$;
     grant usage on schema auth to anon, authenticated;
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-    insert into auth.users values ('${A}', '{"user_name":"ada","avatar_url":"https://a"}'), ('${B}', '{"user_name":"can"}'), ('${C}', '{}');`);
+    insert into auth.users values ('${A}', '{"user_name":"sahte"}'), ('${B}', '{}'), ('${C}', '{}'), ('${D}', '{"user_name":"ada"}');
+    insert into auth.identities values
+      ('${A}', 'github', '{"user_name":"ada","avatar_url":"https://avatars.githubusercontent.com/u/1"}'),
+      ('${B}', 'github', '{"user_name":"can","avatar_url":"https://izle.example/a"}'), ('${C}', 'github', '{"user_name":"cem"}'),
+      ('${D}', 'email', '{"user_name":"ada"}');`);
   await db.exec(readFileSync("supabase/migrations/0001_init.sql", "utf8"));
   code = (await db.query<any>("select code from private.invite")).rows[0].code;
 });
@@ -40,9 +45,13 @@ describe("katılım", () => {
     expect(await join(C, code)).toBe(true);
     expect(await as(C, "select * from public.members")).toHaveLength(3);
   });
-  it("adı GitHub bilgisinden alır, ikinci katılım sorun çıkarmaz", async () => {
+  it("adı değiştirilebilir profilden değil GitHub kaydından alır, ikinci katılım sorun çıkarmaz", async () => {
     expect(await join(A, code)).toBe(true);
-    expect(await as(A, "select login, avatar from public.members where user_id = $1", [A])).toEqual([{ login: "ada", avatar: "https://a" }]);
+    expect(await as(A, "select login, avatar from public.members order by login")).toEqual([
+      { login: "ada", avatar: "https://avatars.githubusercontent.com/u/1" }, { login: "can", avatar: null }]);
+  });
+  it("GitHub ile girmemiş hesap doğru kodla bile katılamaz", async () => {
+    expect(await join(D, code)).toBe(false);
   });
   it("girişsiz çağrılamaz", async () => {
     await expect(as(null, "select public.join_group($1)", [code])).rejects.toThrow(/permission denied/);

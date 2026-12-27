@@ -37,11 +37,14 @@ begin
   if auth.uid() is null or not exists (select 1 from private.invite where code = invite_code) then
     return false;
   end if;
+  -- Kullanıcının değiştirebildiği profil bilgisi değil, GitHub'dan gelen kayıt kullanılır.
   insert into public.members (user_id, login, avatar)
-  select id, coalesce(raw_user_meta_data->>'user_name', 'üye'), raw_user_meta_data->>'avatar_url'
-  from auth.users where id = auth.uid()
+  select user_id, identity_data->>'user_name',
+    case when identity_data->>'avatar_url' like 'https://avatars.githubusercontent.com/%' then identity_data->>'avatar_url' end
+  from auth.identities
+  where user_id = auth.uid() and provider = 'github' and identity_data->>'user_name' is not null
   on conflict (user_id) do nothing;
-  return true;
+  return private.is_member();
 end $$;
 
 create function public.join_group(invite_code text) returns boolean

@@ -47,7 +47,7 @@ export function copycats(repos: Repo[]): Set<number> {
   return found;
 }
 
-const adultWord = new RegExp(`(?<![\p{L}\p{N}])(${config.adultWords.join("|")})(?![\p{L}\p{N}])`, "iu");
+const adultWord = new RegExp(String.raw`(?<![\p{L}\p{N}])(${config.adultWords.join("|")})(?![\p{L}\p{N}])`, "iu");
 export function isAdult(repo: Repo): boolean {
   const text = [repo.name, repo.description, ...repo.topics].join(" ");
   return adultWord.test(text) || config.adultFragments.some((f) => text.includes(f));
