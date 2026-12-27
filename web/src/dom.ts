@@ -32,6 +32,8 @@ export const UNDO = "M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3", INFO = "M12 10.5V
 
 export const number = (n: number) => n.toLocaleString("tr-TR");
 export const dayName = (date: string) => new Date(date).toLocaleDateString("tr-TR", { day: "numeric", month: "long", timeZone: "UTC" });
+/** Saat içeren bir anın Türkiye'deki günü. */
+export const momentDay = (at: string) => new Date(at).toLocaleDateString("tr-TR", { day: "numeric", month: "long", timeZone: "Europe/Istanbul" });
 export const link = (name: string, label = name) => h("a", { href: `https://github.com/${name}`, target: "_blank", rel: "noopener noreferrer" }, label);
 export const age = (card: Card, today: string) => {
   const n = daysBetween(card.createdAt, today);

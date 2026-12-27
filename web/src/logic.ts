@@ -51,12 +51,13 @@ export function matches(swipes: Swipe[]): Map<number, string[]> {
 
 export type ClubWeek = { start: string; end: string; entries: ClubEntry[] };
 /** Kulüp kayıtları pazartesi başlayan haftalara bölünür; aradaki boş haftalar da listelenir. */
-export function weeks(club: ClubEntry[]): ClubWeek[] {
+export function weeks(club: ClubEntry[], today = ""): ClubWeek[] {
   const monday = (date: string) => addDays(date, -((new Date(date).getUTCDay() + 6) % 7));
   const dates = club.map((c) => c.date).sort();
   if (!dates.length) return [];
   const out: ClubWeek[] = [];
-  for (let start = monday(dates.at(-1)!); start >= monday(dates[0]!); start = addDays(start, -7)) {
+  const last = today > dates.at(-1)! ? today : dates.at(-1)!;
+  for (let start = monday(last); start >= monday(dates[0]!); start = addDays(start, -7)) {
     const end = addDays(start, 6);
     out.push({ start, end, entries: club.filter((c) => c.date >= start && c.date <= end) });
   }

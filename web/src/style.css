@@ -99,8 +99,10 @@ nav [aria-current] { background: var(--ink); color: var(--canvas); }
 .intro { padding: 20px 0 4px; }
 .intro p { margin-top: 14px; max-width: 34em; font-size: 18px; }
 .intro .pill { margin-top: 20px; }
-.board { display: grid; gap: 36px; margin-top: 32px; }
-.board ul { display: grid; gap: 10px; }
+main { outline: none; }
+.board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; margin-top: 32px; }
+.board ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.match-tile, .tile, .account { overflow-wrap: anywhere; }
 .match-tile { display: flex; flex-direction: column; gap: 10px; padding: 22px; border-radius: var(--lg); }
 .match-tile h3 { font-size: 27px; font-weight: 400; line-height: 1.08; letter-spacing: -.035em; }
 .last-note { align-self: flex-start; max-width: 100%; margin-top: 6px; padding: 9px 14px 10px; border: 0; border-radius: 4px 18px 18px 18px; background: var(--canvas); color: var(--ink); text-align: left; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }

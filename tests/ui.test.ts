@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fallbackCard } from "../bot/card";
+import { addDays } from "../bot/dates";
 import type { Card } from "../bot/types";
 import { mount } from "../web/src/app";
 import { createStore, GuestStore, MemoryStore } from "../web/src/store";
@@ -69,10 +70,9 @@ describe("Keşfet", () => {
     let release!: () => void;
     const old = await store.load();
     vi.spyOn(store, "load").mockImplementationOnce(() => new Promise((r) => { release = () => r(old); }));
-    button("Listemiz").click();
+    document.dispatchEvent(new Event("visibilitychange"));
     await click("Kaydet");
     release(); await settle();
-    await click("Keşfet");
     expect(title()).toBe("Proje 2");
   });
   it("kaydedilemezse kart geri gelir ve söyler", async () => {
@@ -323,4 +323,94 @@ it("benzer projeye geçip kapatınca başladığı yere döner", async () => {
   await click("Kapat"); await settle();
   expect(sheet()).toBeNull();
   expect(location.hash).toBe("");
+});
+
+describe("denetimde bulunanlar", () => {
+  const area = () => sheet()!.querySelector("textarea")!;
+  const type = (t: string) => { area().value = t; area().dispatchEvent(new Event("input", { bubbles: true })); };
+  const slow = (store: MemoryStore, name: "note" | "load") => {
+    let go!: () => void;
+    const real = (store[name] as any).bind(store);
+    vi.spyOn(store, name as any).mockImplementationOnce(async (...a: any[]) => { await new Promise<void>((r) => { go = r; }); return real(...a); });
+    return () => go();
+  };
+  it("not gönderilirken kapatılan sayfa geri açılmaz", async () => {
+    const store = new MemoryStore(ada, [ada]);
+    await start(store); await click("Detay"); type("merhaba");
+    const go = slow(store, "note");
+    await click("Not ekle"); await click("Kapat"); go(); await settle();
+    expect(sheet()).toBeNull();
+    expect(store.notes).toHaveLength(1);
+  });
+  it("çift basınca tek not gider", async () => {
+    const store = new MemoryStore(ada, [ada]);
+    await start(store); await click("Detay"); type("merhaba");
+    const go = slow(store, "note");
+    button("Not ekle").click(); button("Not ekle").click(); await settle(); go(); await settle();
+    expect(store.notes).toHaveLength(1);
+    expect(area().value).toBe("");
+  });
+  it("yarım not, kaydedip geri dönünce durur", async () => {
+    await start(new MemoryStore(ada, [ada])); await click("Detay"); type("yarım kalan");
+    ([...sheet()!.querySelectorAll("button")].find((b) => b.textContent === "Kaydet") as HTMLButtonElement).click(); await settle();
+    await click("Arşiv"); await click("Proje 1");
+    expect(area().value).toBe("yarım kalan");
+    await click("Listemden çıkar");
+    expect(area().value).toBe("yarım kalan");
+  });
+  it("not gidip liste yenilenemezse bunu söyler", async () => {
+    const store = new MemoryStore(ada, [ada]);
+    await start(store); await click("Detay"); type("merhaba");
+    vi.spyOn(store, "load").mockRejectedValue(new Error("ağ"));
+    await click("Not ekle");
+    expect(sheet()!.textContent).toContain("Notun kaydedildi");
+  });
+  it("yazı seçerken dışarıda bırakılan fare sayfayı kapatmaz", async () => {
+    await start(new MemoryStore(ada, [ada])); await click("Detay");
+    area().dispatchEvent(new Event("pointerdown", { bubbles: true })); sheet()!.dispatchEvent(new MouseEvent("click"));
+    expect(sheet()).not.toBeNull();
+    sheet()!.dispatchEvent(new Event("pointerdown")); sheet()!.dispatchEvent(new MouseEvent("click")); await settle();
+    expect(sheet()).toBeNull();
+  });
+  it("yavaş açılan Listemiz sonraki sekmeyi ezmez", async () => {
+    const store = new MemoryStore(ada, [ada]);
+    await start(store);
+    const go = slow(store, "load");
+    await click("Listemiz"); await click("Arşiv"); go(); await settle();
+    expect(root.querySelector("input[type=search]")).not.toBeNull();
+  });
+  it("arşivde kaydedince arama alanı yenilenmez, konu seçince odak kalır", async () => {
+    await start(new MemoryStore(ada, [ada])); await click("Arşiv");
+    const input = root.querySelector("input[type=search]");
+    await click("Proje 1");
+    ([...sheet()!.querySelectorAll("button")].find((b) => b.textContent === "Kaydet") as HTMLButtonElement).click(); await settle();
+    expect(root.querySelector("input[type=search]")).toBe(input);
+    button("Geliştirici").focus(); await click("Geliştirici");
+    expect(document.activeElement!.textContent).toBe("Geliştirici");
+  });
+  it("aynı adlı düğmelerde odak doğru satırda kalır", async () => {
+    const s = (repoId: number) => ({ userId: "a", repoId, saved: true });
+    await start(new MemoryStore(ada, [ada], [s(1), s(2), s(3)]), [card(1), card(2), card(3)]); await click("Listemiz");
+    const rows = () => [...root.querySelectorAll<HTMLButtonElement>(".rows .pill")];
+    rows()[1]!.focus();
+    document.dispatchEvent(new Event("visibilitychange")); await settle();
+    expect(rows().indexOf(document.activeElement as HTMLButtonElement)).toBe(1);
+  });
+  it("Alt+Sol tarayıcının geri tuşudur, kart geçmez", async () => {
+    const store = new MemoryStore(ada, [ada]);
+    await start(store);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true })); await settle();
+    expect(store.swipes).toEqual([]);
+  });
+  it("gece yarısından sonraki notta Türkiye'nin gününü yazar", async () => {
+    const store = new MemoryStore(ada, [ada]);
+    store.notes = [{ id: 1, userId: "a", repoId: 1, text: "x", at: "2026-12-26T22:30:00Z" }];
+    await start(store); await click("Detay");
+    expect(sheet()!.querySelector(".by")!.textContent).toContain("27 Aralık");
+  });
+  it("yeni hafta boşken geçen haftaya sürüyor demez", async () => {
+    await mount(root, new MemoryStore(ada, [ada]), { cards: [], club, week: null, updated: null }, addDays(TODAY, 1), { animate: false });
+    await click("Kulüp");
+    expect([...root.querySelectorAll(".plot button")].at(-1)!.getAttribute("aria-label")).toBe("28 Aralık - 3 Ocak: 0 proje");
+  });
 });

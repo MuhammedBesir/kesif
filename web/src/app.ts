@@ -1,6 +1,6 @@
 import { addDays, daysBetween } from "../../bot/dates";
 import type { Card, ClubEntry, Week } from "../../bot/types";
-import { cardView, CLOSE, dayName, facts, h, icon, INFO, link, number, PLUS, tile, UNDO, type Child } from "./dom";
+import { cardView, CLOSE, dayName, facts, h, icon, INFO, link, momentDay, number, PLUS, tile, UNDO, type Child } from "./dom";
 import { deck, matches, rank, search, similar, STATUSES, weeks, type Shared, type Status } from "./logic";
 import { GUEST, type Store } from "./store";
 
@@ -23,10 +23,12 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
   let archiveTopic: string | null = null;
   let clubWeeks = 4;
   let weekOpen = false;
+  let drawArchive: (() => void) | null = null;
+  const drafts = new Map<number, string>(); // gönderilmemiş notlar, proje kapanınca da durur
   let busy = false;
   let undoable: number[] = [];
 
-  const view = h("main");
+  const view = h("main", { tabindex: "-1" });
   const nav = h("nav", { "aria-label": "Bölümler" });
   const status = h("div", { role: "status", class: "toast" });
   const dialog = h("dialog", { class: "match", "aria-labelledby": "eslesme" });
@@ -67,18 +69,37 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
   const markSeen = (ids: number[]) => { try { localStorage.setItem(SEEN, JSON.stringify([...new Set([...seenMatches(), ...ids])])); } catch { /* gizli pencere */ } };
   const listed = () => [...matches(shared.swipes)].filter(([id]) => byId.has(id));
 
-  async function reload() {
-    const started = revision;
+  /** Listeyi yeniler; bu sırada yerel değişiklik olduysa eskiyen cevabı atıp yeniden ister. */
+  async function reload(): Promise<boolean> {
     try {
-      const next = await store.load();
-      if (revision !== started) return;
-      const members = new Set(next.members.map((m) => m.userId));
-      shared = { ...next, swipes: next.swipes.filter((s) => s.userId === me || members.has(s.userId)) };
-      if (!loaded) sortDeck();
-      loaded = true;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const started = revision;
+        const next = await store.load();
+        if (revision !== started) continue;
+        const members = new Set(next.members.map((m) => m.userId));
+        shared = { ...next, swipes: next.swipes.filter((s) => s.userId === me || members.has(s.userId)) };
+        if (!loaded) sortDeck();
+        loaded = true;
+        return true;
+      }
     } catch {
       if (loaded) say("Liste yenilenemedi. İnternetini kontrol et.");
     }
+    return false;
+  }
+
+  /** Yeniden çizerken klavye odağını ve yana kaydırılmış şeritleri korur. */
+  function redraw(area: HTMLElement, draw: () => void) {
+    const key = (el: Element | null) => (el as HTMLElement | null)?.dataset.key ?? el?.getAttribute("aria-label") ?? el?.textContent;
+    const active = document.activeElement;
+    const focused = area.contains(active) && /^(BUTTON|SELECT)$/.test(active!.tagName) ? key(active) : null;
+    const strips = () => [...area.querySelectorAll<HTMLElement>(".chips, .strip")];
+    const scrolled = strips().map((el) => el.scrollLeft);
+    draw();
+    strips().forEach((el, i) => { el.scrollLeft = scrolled[i] ?? 0; });
+    if (focused === null) return;
+    const same = [...area.querySelectorAll<HTMLElement>("button, select")].find((el) => key(el) === focused);
+    (same ?? area.querySelector<HTMLElement>("main") ?? area).focus({ preventScroll: true });
   }
 
   const sortDeck = () => { order = rank(data.cards, shared.swipes, me, today); };
@@ -188,7 +209,7 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
   /** Konu düğmeleri; renkleri kartların renk anahtarıdır. */
   function chips(cards: Card[], value: string | null, pick: (topic: string | null) => void) {
     const topics = [...new Set(cards.map((c) => c.topic))].sort((a, b) => a.localeCompare(b, "tr"));
-    const chip = (label: string, t: string | null) => h("button", { "data-topic": t, "aria-pressed": String(value === t), onclick: () => pick(t) }, label);
+    const chip = (label: string, t: string | null) => h("button", { "data-key": `konu-${label}`, "data-topic": t, "aria-pressed": String(value === t), onclick: () => pick(t) }, label);
     return h("div", { class: "chips", role: "group", "aria-label": "Konu" }, chip("Hepsi", null), ...topics.map((t) => chip(t, t)));
   }
 
@@ -222,12 +243,12 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
   function noteLine(id: number) {
     const notes = shared.notes.filter((n) => n.repoId === id);
     const last = notes.at(-1);
-    return h("button", { class: "last-note", onclick: () => openProject(id) },
+    return h("button", { class: "last-note", "data-key": `not-${id}`, onclick: () => openProject(id) },
       last ? `${login(last.userId)}: ${last.text}${notes.length > 1 ? ` (${notes.length} not)` : ""}` : "Not ekle");
   }
 
   function statusPicker(id: number) {
-    const select = h("select", { "aria-label": `${byId.get(id)!.title} durumu` }, ...STATUSES.map((s) => h("option", { value: s }, s)));
+    const select = h("select", { "data-key": `durum-${id}`, "aria-label": `${byId.get(id)!.title} durumu` }, ...STATUSES.map((s) => h("option", { value: s }, s)));
     select.value = shared.status[id] ?? "Denenecek";
     select.addEventListener("change", async () => {
       const value = select.value as Status;
@@ -254,7 +275,7 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
       single.some((s) => s.userId === me)
         ? h("ul", { class: "rows" }, ...single.filter((s) => s.userId === me).map((s) => h("li", { "data-topic": byId.get(s.repoId)!.topic },
             h("div", {}, projectLink(s.repoId), h("p", {}, byId.get(s.repoId)!.name)),
-            h("button", { class: "pill", onclick: async () => {
+            h("button", { class: "pill", "data-key": `cikar-${s.repoId}`, onclick: async () => {
               try { await store.undo(s.repoId); setLocal(s.repoId, null); undoable = undoable.filter((id) => id !== s.repoId); } catch { say("Çıkarılamadı. Yeniden dene."); }
               render();
             } }, "Çıkar"))))
@@ -275,7 +296,7 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
       friends.length > 0 && h("section", {}, h("h2", {}, "Arkadaşların bunları istiyor"),
         h("ul", { class: "strip" }, ...friends.map((s) => h("li", { class: "tile block", "data-topic": byId.get(s.repoId)!.topic },
           h("p", {}, login(s.userId)), projectLink(s.repoId),
-          h("button", { class: "pill solid", onclick: async () => { await record(s.repoId, true); render(); } }, "Ben de isterim"))))),
+          h("button", { class: "pill solid", "data-key": `isterim-${s.repoId}`, onclick: async () => { await record(s.repoId, true); render(); } }, "Ben de isterim"))))),
       own,
       h("div", { class: "ends account" }, h("span", {}, `${store.me!.login} olarak girdin`), account()),
     ];
@@ -285,7 +306,7 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
     const results = h("div");
     const filters = h("div");
     const month = (date: string) => new Date(date).toLocaleDateString("tr-TR", { month: "long", year: "numeric", timeZone: "UTC" });
-    const draw = () => {
+    const paint = () => {
       filters.replaceChildren(chips(data.cards, archiveTopic, (t) => { archiveTopic = t; shown = 60; draw(); }));
       const found = search(data.cards, query).filter((c) => !archiveTopic || c.topic === archiveTopic);
       const page = found.slice(0, shown);
@@ -296,20 +317,21 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
         ...(found.length ? [] : [h("p", { class: "end" }, query.trim() || archiveTopic ? "Aradığına uyan proje yok. Daha kısa bir kelime dene." : "Henüz kart yok.")]),
         ...(found.length > shown ? [h("button", { class: "pill more", onclick: () => { shown += 60; draw(); } }, "Daha fazla göster")] : []));
     };
+    const draw = drawArchive = () => redraw(view, paint);
     const input = h("input", { type: "search", placeholder: "Ne arıyorsun?", "aria-label": "Arşivde ara", autocomplete: "off" });
     input.value = query;
     input.addEventListener("input", () => { query = input.value; shown = 60; draw(); });
-    draw();
+    paint();
     return [h("h1", { class: "quiet" }, "Arşiv"), input, filters, results];
   }
 
   function clubView(): Child[] {
-    const all = weeks(data.club);
+    const all = weeks(data.club, today);
     if (!all.length) return [h("div", { class: "intro" }, h("h1", {}, "20 bin kulübü"), h("p", {}, "Henüz kayıt yok."))];
     /** Kulübe girmeden kaç gün önce kartını gösterdik? */
     const lead = (c: ClubEntry) => { const card = byId.get(c.id); return card ? daysBetween(card.addedAt, c.date) : 0; };
-    const early = data.club.filter((c) => lead(c) > 0).length;
-    const recent = data.club.filter((c) => c.date >= addDays(today, -90)).length;
+    const last90 = data.club.filter((c) => c.date >= addDays(today, -90));
+    const early = last90.filter((c) => lead(c) > 0).length;
     const span = (start: string, end: string) => (start.slice(0, 7) === end.slice(0, 7) ? `${Number(start.slice(8))}-${dayName(end)}` : `${dayName(start)} - ${dayName(end)}`);
 
     const bars = all.slice(0, 13).reverse();
@@ -322,7 +344,7 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
     };
     return [
       h("div", { class: "club-top" },
-        h("h1", {}, h("strong", {}, String(recent)), " proje son 90 günde 20 bin yıldızı geçti."),
+        h("h1", {}, h("strong", {}, String(last90.length)), " proje son 90 günde 20 bin yıldızı geçti."),
         h("figure", { class: "weekly" },
           h("figcaption", {}, "Haftada geçen proje sayısı"),
           h("div", { class: "plot" }, ...bars.map((w, i) => h("button", { "aria-label": `${span(w.start, w.end)}: ${w.entries.length} proje`, onclick: () => jump(w.start) },
@@ -361,9 +383,13 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
     }
     if (!busy) render();
   });
-  sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.close(); });
+  let pressedOutside = false; // yazı seçerken farenin dışarıda bırakılması kapatmasın
+  sheet.addEventListener("pointerdown", (e) => { pressedOutside = e.target === sheet; });
+  sheet.addEventListener("click", (e) => { if (e.target === sheet && pressedOutside) sheet.close(); });
+  /** Beklerken sayfa kapandıysa ya da başka projeye geçildiyse dokunmaz. */
+  const refreshProject = (id: number, message = "") => { if (sheet.open && inAddress() === id) redraw(sheet, () => drawProject(id, message)); };
 
-  function drawProject(id: number, message = "", draft = "") {
+  function drawProject(id: number, message = "") {
     const card = byId.get(id)!;
     const saved = mine().get(id) === true;
     const tell = h("p", { class: "tell", role: "status" }, message);
@@ -379,7 +405,7 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
     };
     const toggle = async () => {
       if (saved) {
-        try { await store.undo(id); setLocal(id, null); undoable = undoable.filter((x) => x !== id); drawProject(id, "Listenden çıkarıldı."); } catch { tell.textContent = "Çıkarılamadı. Yeniden dene."; }
+        try { await store.undo(id); setLocal(id, null); undoable = undoable.filter((x) => x !== id); refreshProject(id, "Listenden çıkarıldı."); } catch { tell.textContent = "Çıkarılamadı. Yeniden dene."; }
         return;
       }
       sheet.close();
@@ -390,7 +416,7 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
     sheet.replaceChildren(h("article", { class: "block", "data-topic": card.topic },
       h("div", { class: "ends top-line" }, h("span", {}, card.topic), h("button", { class: "round", "aria-label": "Kapat", onclick: () => sheet.close() }, icon(CLOSE))),
       ...facts(card, today),
-      store.access === "member" && notesView(id, draft),
+      store.access === "member" && notesView(id, tell),
       others.length > 0 && h("section", { class: "more-like" }, h("h3", {}, `${card.topic} konusunda başka projeler`),
         h("ul", { class: "wall" }, ...others.map((c) => tile(c, mine().get(c.id) === true, () => openProject(c.id))))),
       h("div", { class: "dock" }, tell, h("div", { class: "pair" },
@@ -399,22 +425,42 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
     if (!sheet.open) sheet.showModal();
   }
 
-  function notesView(id: number, draft: string) {
+  function notesView(id: number, tell: HTMLElement) {
     const notes = shared.notes.filter((n) => n.repoId === id);
     const area = h("textarea", { maxlength: "500", rows: "3", "aria-label": "Notun", placeholder: "Denedin mi? Nasıldı?" });
-    area.value = draft;
-    const change = async (work: Promise<void>, failed: string) => {
-      const text = area.value;
-      try { await work; } catch { return drawProject(id, failed, text); }
+    area.value = drafts.get(id) ?? "";
+    area.addEventListener("input", () => drafts.set(id, area.value));
+    const add = h("button", { class: "pill", onclick: async () => {
+      const text = area.value.trim();
+      if (!text) return area.focus();
+      add.disabled = area.disabled = true;
+      try {
+        await store.note(id, text);
+      } catch {
+        add.disabled = area.disabled = false;
+        tell.textContent = "Not eklenemedi. Yeniden dene.";
+        return;
+      }
+      drafts.delete(id);
+      refreshProject(id, (await reload()) ? "" : "Notun kaydedildi ama liste yenilenemedi. Biraz sonra burada görünür.");
+    } }, "Not ekle");
+    const remove = async (noteId: number, button: HTMLButtonElement) => {
+      button.disabled = true;
+      try {
+        await store.unnote(noteId);
+      } catch {
+        button.disabled = false;
+        tell.textContent = "Not silinemedi. Yeniden dene.";
+        return;
+      }
       await reload();
-      drawProject(id, "", failed.startsWith("Not eklenemedi") ? "" : text);
+      refreshProject(id);
     };
     return h("section", { class: "notes" }, h("h3", {}, "Notlar"),
       notes.length > 0 && h("ul", {}, ...notes.map((n) => h("li", {},
-        h("div", {}, h("p", { class: "by" }, `${login(n.userId)}, ${dayName(n.at)}`), h("p", {}, n.text)),
-        n.userId === me && h("button", { class: "round", "aria-label": "Notu sil", onclick: () => change(store.unnote(n.id), "Not silinemedi. Yeniden dene.") }, icon(CLOSE))))),
-      area,
-      h("button", { class: "pill", onclick: () => { const text = area.value.trim(); if (text) void change(store.note(id, text), "Not eklenemedi. Yeniden dene."); else area.focus(); } }, "Not ekle"));
+        h("div", {}, h("p", { class: "by" }, `${login(n.userId)}, ${momentDay(n.at)}`), h("p", {}, n.text)),
+        n.userId === me && h("button", { class: "round", "aria-label": "Notu sil", "data-key": `sil-${n.id}`, onclick: (e: Event) => remove(n.id, e.currentTarget as HTMLButtonElement) }, icon(CLOSE))))),
+      area, add);
   }
 
   function go(next: (typeof TABS)[number]) {
@@ -430,23 +476,26 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
       h("button", { class: "pill", onclick: async () => { await reload(); render(); } }, "Yeniden dene")];
   }
 
-  function render() {
-    // Ekran yeniden çizilince klavye odağı basılan düğmede kalsın.
-    const label = (el: Element | null) => el?.getAttribute("aria-label") ?? el?.textContent;
-    const focused = root.contains(document.activeElement) && document.activeElement?.tagName === "BUTTON" ? label(document.activeElement) : null;
+  const render = () => redraw(root, paintPage);
+  function paintPage() {
     const seen = new Set(seenMatches());
     const fresh = listed().filter(([id]) => !seen.has(id)).length;
     nav.replaceChildren(...TABS.map((t) =>
-      h("button", { "aria-current": t === tab && "page", onclick: async () => { if (t === "Listemiz") await reload(); go(t); } },
+      h("button", { "aria-current": t === tab && "page", onclick: async () => {
+        go(t);
+        if (t !== "Listemiz" || !(await reload()) || tab !== "Listemiz" || sheet.open || busy) return;
+        markSeen(listed().map(([id]) => id));
+        render();
+      } },
         t, t === "Listemiz" && fresh > 0 && h("span", { class: "badge", "aria-label": `${fresh} yeni eşleşme` }, String(fresh)))));
+    if (tab === "Arşiv" && view.className === "archive") return drawArchive?.(); // yazılan arama alanı yerinde kalsın
     const parts = tab === "Kulüp" ? clubView() : tab === "Arşiv" ? archive() : !loaded ? retryView() : tab === "Keşfet" ? discover() : list();
     view.className = { "Keşfet": "discover", "Listemiz": "team-page", "Arşiv": "archive", "Kulüp": "club" }[tab];
     view.replaceChildren(...parts.filter((p): p is Node | string => !!p));
-    if (focused) [...root.querySelectorAll<HTMLElement>("nav button, main button")].find((b) => label(b) === focused)?.focus({ preventScroll: true });
   }
 
   document.onkeydown = (e) => {
-    if (tab !== "Keşfet" || dialog.open || sheet.open || (e.target as HTMLElement).closest?.("input, select, textarea")) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || tab !== "Keşfet" || dialog.open || sheet.open || (e.target as HTMLElement).closest?.("input, select, textarea")) return;
     if (e.key === "ArrowRight") void swipe(true);
     if (e.key === "ArrowLeft") void swipe(false);
   };
