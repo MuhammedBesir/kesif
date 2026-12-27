@@ -66,15 +66,19 @@ nav [aria-current] { color: var(--text); font-weight: 700; }
 .card.top { z-index: 2; cursor: grab; box-shadow: 0 8px 20px rgb(0 0 0 / .28); }
 .card.next { transform: translateY(10px) scale(.96); transform-origin: 50% 100%; }
 .card.move { transition: transform .24s ease-out; }
-.card .shot { flex: 1 1 0; min-height: 88px; max-height: 210px; pointer-events: none; }
-.in { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 18px 20px; }
+.card .shot { flex: 1 1 0; min-height: 88px; pointer-events: none; }
+.in { flex: 0 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 18px 20px; }
 .in > * { flex: none; }
 .card h2 { margin: 4px 0 10px; }
 .card .open { text-align: left; font-weight: inherit; letter-spacing: inherit; }
 .card .why { flex: 0 1 auto; min-height: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .foot { margin-top: auto; padding-top: 14px; }
 .foot span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-@media (max-height: 640px) { .card .why { -webkit-line-clamp: 2; } }
+/* Afiş ve görselsiz kartta resim büyümez, boşluğu metin kullanır. */
+.card .shot:is(.wide, .plate) { max-height: 190px; }
+.card:has(.shot:is(.wide, .plate)) .in { flex: 1 1 auto; }
+.card:has(.shot:is(.wide, .plate)) .why { -webkit-line-clamp: 7; }
+@media (max-height: 640px) { .card .why, .card:has(.shot:is(.wide, .plate)) .why { -webkit-line-clamp: 2; } }
 .stamp { position: absolute; top: 20px; padding: 8px 20px; border-radius: 500px; font-weight: 700; opacity: 0; pointer-events: none; }
 .yes { left: 20px; background: var(--accent); color: var(--on-accent); }
 .no { right: 20px; background: #121212; color: #fff; }
