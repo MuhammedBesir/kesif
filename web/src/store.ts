@@ -38,10 +38,7 @@ export class GuestStore implements Store {
   async swipe() {}
   async undo() {}
   async setStatus() {}
-  async signIn() {
-    const code = remembered();
-    location.assign(`/api/login${code ? `?davet=${encodeURIComponent(code)}` : ""}`);
-  }
+  async signIn() { location.assign("/api/login"); }
   signOut() { return send("logout"); }
 }
 

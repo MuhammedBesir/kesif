@@ -68,13 +68,13 @@ export function createApp({ db, env, fetch: request }: { db: Db; env: Env; fetch
     const state = randomBytes(24).toString("base64url");
     const to = new URL("https://github.com/login/oauth/authorize");
     to.search = new URLSearchParams({ client_id: clientId!, redirect_uri: `${url.origin}/api/callback`, state, scope: "" }).toString();
-    return redirect(to.href, [cookie(LOGIN, seal("giris", { state, invite: url.searchParams.get("davet")?.slice(0, 100) }, 600), 600)]);
+    return redirect(to.href, [cookie(LOGIN, seal("giris", { state }, 600), 600)]);
   }
 
   async function callback(req: Request, url: URL) {
     const clear = cookie(LOGIN, "", 0);
     const failed = redirect("/?giris=hata", [clear]);
-    const started = open<{ state: string; invite?: string }>("giris", readCookie(req, LOGIN));
+    const started = open<{ state: string }>("giris", readCookie(req, LOGIN));
     if (!started || !same(started.state, url.searchParams.get("state") ?? "")) return failed;
     const token: any = await (await request("https://github.com/login/oauth/access_token", {
       method: "POST", headers: { accept: "application/json", "content-type": "application/json" },
@@ -86,7 +86,6 @@ export function createApp({ db, env, fetch: request }: { db: Db; env: Env; fetch
     })).json();
     if (!isId(user.id) || typeof user.login !== "string") return failed;
     const session = { id: user.id, login: user.login };
-    await join(session, started.invite);
     return redirect("/", [clear, cookie(SESSION, seal("oturum", session, DAYS_60), DAYS_60)]);
   }
 

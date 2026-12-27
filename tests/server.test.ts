@@ -23,9 +23,11 @@ const get = (path: string, cookie = "") => app(new Request(SITE + path, { header
 const post = (path: string, body: unknown, cookie = "", headers: Record<string, string> = {}) =>
   app(new Request(SITE + path, { method: "POST", body: JSON.stringify(body), headers: { cookie, origin: SITE, "content-type": "application/json", ...headers } }));
 async function login(who: string, invite?: string) {
-  const a = await get("/api/login" + (invite ? `?davet=${invite}` : ""));
+  const a = await get("/api/login");
   const state = new URL(a.headers.get("location")!).searchParams.get("state");
-  return cookies(await get(`/api/callback?code=${who}&state=${state}`, cookies(a)));
+  const session = cookies(await get(`/api/callback?code=${who}&state=${state}`, cookies(a)));
+  if (invite) await post("/api/join", { code: invite }, session);
+  return session;
 }
 const state = async (cookie = "") => (await get("/api/state", cookie)).json() as Promise<any>;
 
@@ -45,6 +47,9 @@ describe("giriş", () => {
     expect(to.searchParams.get("scope")).toBe("");
     expect(to.searchParams.get("redirect_uri")).toBe(SITE + "/api/callback");
     expect(res.headers.getSetCookie()[0]).toMatch(/HttpOnly; Secure; SameSite=Lax/);
+    const secret = await get(`/api/login?davet=${code}`);
+    const sealed = secret.headers.getSetCookie()[0]!.split("=")[1]!.split(".")[0]!;
+    expect(secret.headers.get("location") + Buffer.from(sealed, "base64url").toString()).not.toContain(code);
   });
   it("davetle giren üye olur, davetsiz giren olmaz", async () => {
     expect((await state(await login("ada", code))).access).toBe("member");

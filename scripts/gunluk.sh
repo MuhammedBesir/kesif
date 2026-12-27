@@ -8,6 +8,7 @@ set -a
 set +a
 GITHUB_TOKEN="$(gh auth token)"
 export GITHUB_TOKEN
+export HISTORY_LIMIT="${HISTORY_LIMIT:-2500}" # kişisel GitHub oturumunun sınırı saatte 5000 istek
 
 git pull --ff-only --quiet
 npm ci --silent --no-audit --no-fund
