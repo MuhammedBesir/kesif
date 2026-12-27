@@ -8,7 +8,7 @@ import { daysAgo, repo, TODAY } from "./helpers";
 
 const card = (id: number, over: Partial<Card> = {}): Card =>
   ({ ...fallbackCard(repo({ id, name: `s/p${id}` }), TODAY), title: `Proje ${id}`, days: [{ date: TODAY, count: 3 }], ...over });
-const ada = { userId: "a", login: "ada", avatar: null }, can = { userId: "b", login: "can", avatar: null };
+const ada = { userId: "a", login: "ada" }, can = { userId: "b", login: "can" };
 const club = [{ id: 9, name: "b/buyuk", description: "Büyük", language: "Go", stars: 20_100, date: TODAY }];
 
 let root: HTMLElement;

@@ -1,0 +1,9 @@
+[Unit]
+Description=Keşif: günlük proje taraması
+Wants=network-online.target
+After=network-online.target cliproxyapi.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/kesif/scripts/gunluk.sh
+TimeoutStartSec=30min

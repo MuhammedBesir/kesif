@@ -1,9 +1,9 @@
 import { daysBetween } from "../../bot/dates";
 import type { Card } from "../../bot/types";
+import { STATUSES, type Status } from "../../shared/status";
 
-export const STATUSES = ["Denenecek", "Kullanıyoruz", "Bize göre değil"] as const;
-export type Status = (typeof STATUSES)[number];
-export type Member = { userId: string; login: string; avatar: string | null };
+export { STATUSES, type Status };
+export type Member = { userId: string; login: string };
 export type Swipe = { userId: string; repoId: number; saved: boolean };
 export type Shared = { members: Member[]; swipes: Swipe[]; status: Record<number, Status> };
 
@@ -22,15 +22,3 @@ export function matches(swipes: Swipe[]): Map<number, string[]> {
 }
 
 export const takeInvite = (hash: string) => new URLSearchParams(hash.replace(/^#/, "")).get("davet") || null;
-
-type Page<T> = { data: T[] | null; error: { message: string } | null };
-/** Supabase bir istekte en çok 1000 satır verir. */
-export async function allRows<T>(page: (from: number, to: number) => PromiseLike<Page<T>>): Promise<T[]> {
-  const rows: T[] = [];
-  for (;;) {
-    const { data, error } = await page(rows.length, rows.length + 999);
-    if (error || !data) throw new Error(error?.message ?? "Cevap boş");
-    rows.push(...data);
-    if (data.length < 1000) return rows;
-  }
-}

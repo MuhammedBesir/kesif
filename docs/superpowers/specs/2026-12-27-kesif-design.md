@@ -5,6 +5,16 @@ Görünüm taslağı: [2026-12-27-kesif-taslak.html](2026-12-27-kesif-taslak.htm
 
 "Karar: kullanıcı" yazanlar konuşmada söylendi ya da onaylandı. "Karar: öneri" yazanlar benim seçimim, değiştirilebilir.
 
+## Yapım sırasında değişenler (27 Aralık 2026)
+
+Aşağıdaki kararlar bu belgenin ilgili bölümlerinin yerine geçer:
+
+- **Yayın Vercel'de, veritabanı Neon'da** (kullanıcı). Supabase, GitHub Pages, RLS ve `heartbeat` kalktı. Giriş ve erişim kuralları `server/app.ts` içinde, tablolar `db/schema.sql` içindedir.
+- **Kartlar bilgisayardaki CLIProxy üzerinden yazılır** (kullanıcı). Proxy yalnızca o bilgisayardan erişilebildiği için bot GitHub Actions yerine aynı bilgisayarda çalışır ve sonucu depoya gönderir.
+- **Görünüm Open Design koleksiyonundaki Figma stilidir** (Open Design: kullanıcı, Figma: öneri). Değerler kökteki `DESIGN.md` dosyasındadır. Taslaktaki görünüm geçersizdir, kaydırma davranışı aynıdır.
+- Tarama GraphQL yerine REST aramasıyla yapılır.
+- Oyun hileleri, kırılmış yazılımlar ve aynı gün neredeyse aynı yıldızla açılmış kalabalıklar da gösterilmez.
+
 ## Amaç
 
 3-5 kişilik bir arkadaş grubu, yeni projeleri popüler olmadan önce keşfetmek ve işine yarayanı kullanmak istiyor. Sayfaya giren kişi "insanlar ne yapıyor?" sorusunun cevabını kartları kaydırarak görüyor. İki kişi aynı projeyi beğenince birlikte denenecekler listesine düşüyor.

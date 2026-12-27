@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fallbackCard } from "../bot/card";
 import type { Card } from "../bot/types";
-import { allRows, deck, matches, takeInvite } from "../web/src/logic";
+import { deck, matches, takeInvite } from "../web/src/logic";
 import { daysAgo, repo, TODAY } from "./helpers";
 
 const card = (id: number, over: Partial<Card> = {}): Card => ({ ...fallbackCard(repo({ id, name: `s/p${id}` }), TODAY), ...over });
@@ -26,10 +26,4 @@ it("takeInvite kodu adresten okur", () => {
   expect(takeInvite("#davet=abc-1")).toBe("abc-1");
   expect(takeInvite("#davet=")).toBeNull();
   expect(takeInvite("")).toBeNull();
-});
-
-it("allRows 1000 satır sınırını sayfalayarak aşar", async () => {
-  const rows = Array.from({ length: 2300 }, (_, i) => i);
-  expect(await allRows(async (from, to) => ({ data: rows.slice(from, to + 1), error: null }))).toHaveLength(2300);
-  await expect(allRows(async () => ({ data: null, error: { message: "yetki yok" } }))).rejects.toThrow("yetki yok");
 });

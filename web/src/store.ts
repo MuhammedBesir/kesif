@@ -1,5 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { allRows, takeInvite, type Member, type Shared, type Status, type Swipe } from "./logic";
+import { takeInvite, type Member, type Shared, type Status, type Swipe } from "./logic";
 
 /** unavailable: ortak liste kurulmamış; unreachable: sunucu cevap vermiyor; noInvite: giriş var, üyelik yok */
 export type Access = "member" | "signedOut" | "noInvite" | "unavailable" | "unreachable";
@@ -14,21 +13,36 @@ export interface Store {
   signOut(): Promise<void>;
 }
 
+const INVITE = "kesif-davet";
+const remembered = () => { try { return localStorage.getItem(INVITE); } catch { return null; } };
+const remember = (code: string | null) => {
+  try { if (code) localStorage.setItem(INVITE, code); else localStorage.removeItem(INVITE); } catch { /* gizli pencere */ }
+};
+
+type Answer = Shared & { access: Access; me: Member | null };
+async function ask(): Promise<Answer> {
+  const res = await fetch("/api/state");
+  if (!res.ok) throw new Error(`Liste alınamadı: ${res.status}`);
+  return res.json();
+}
+async function send(route: string, body: object = {}): Promise<void> {
+  const res = await fetch(`/api/${route}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${route}: ${res.status}`);
+}
+
 /** Üye olmayan: hiçbir şey saklanmaz. */
 export class GuestStore implements Store {
   me = null;
-  constructor(public access: Exclude<Access, "member">, private client?: SupabaseClient) {}
+  constructor(public access: Exclude<Access, "member">) {}
   async load(): Promise<Shared> { return { members: [], swipes: [], status: {} }; }
   async swipe() {}
   async undo() {}
   async setStatus() {}
   async signIn() {
-    const { error } = await this.client!.auth.signInWithOAuth({
-      provider: "github", options: { redirectTo: location.origin + location.pathname },
-    });
-    if (error) throw error;
+    const code = remembered();
+    location.assign(`/api/login${code ? `?davet=${encodeURIComponent(code)}` : ""}`);
   }
-  async signOut() { await this.client?.auth.signOut(); }
+  signOut() { return send("logout"); }
 }
 
 /** Testler ve yerel deneme için. */
@@ -47,58 +61,36 @@ export class MemoryStore implements Store {
   async signOut() {}
 }
 
-const check = ({ error }: { error: { message: string } | null }) => { if (error) throw new Error(error.message); };
-
-class SupabaseStore implements Store {
+class ApiStore implements Store {
   access = "member" as const;
-  constructor(private db: SupabaseClient, public me: Member) {}
+  constructor(public me: Member) {}
   async load(): Promise<Shared> {
-    const [members, swipes, status] = await Promise.all([
-      allRows<any>((a, b) => this.db.from("members").select("user_id, login, avatar").order("user_id").range(a, b)),
-      allRows<any>((a, b) => this.db.from("swipes").select("user_id, repo_id, saved").order("user_id").order("repo_id").range(a, b)),
-      allRows<any>((a, b) => this.db.from("project_status").select("repo_id, status").order("repo_id").range(a, b)),
-    ]);
-    return {
-      members: members.map((m) => ({ userId: m.user_id, login: m.login, avatar: m.avatar })),
-      swipes: swipes.map((s) => ({ userId: s.user_id, repoId: s.repo_id, saved: s.saved })),
-      status: Object.fromEntries(status.map((s) => [s.repo_id, s.status])),
-    };
+    const answer = await ask();
+    if (answer.access !== "member") throw new Error("Üyelik bitmiş");
+    return answer;
   }
-  async swipe(repoId: number, saved: boolean) {
-    check(await this.db.from("swipes").upsert({ user_id: this.me.userId, repo_id: repoId, saved, at: new Date().toISOString() }));
-  }
-  async undo(repoId: number) { check(await this.db.from("swipes").delete().eq("user_id", this.me.userId).eq("repo_id", repoId)); }
-  async setStatus(repoId: number, status: Status) { check(await this.db.from("project_status").upsert({ repo_id: repoId, status })); }
+  swipe(repoId: number, saved: boolean) { return send("swipe", { repoId, saved }); }
+  undo(repoId: number) { return send("undo", { repoId }); }
+  setStatus(repoId: number, status: Status) { return send("status", { repoId, status }); }
   async signIn() {}
-  async signOut() { await this.db.auth.signOut(); }
+  signOut() { return send("logout"); }
 }
 
-const INVITE = "kesif-davet";
-
-/** Oturumu açar, varsa davet kodunu kullanır ve kişiye uygun depoyu verir. */
-export async function createStore(url?: string, key?: string): Promise<Store> {
-  if (!url || !key) return new GuestStore("unavailable");
+/** Kişinin durumunu öğrenir, bekleyen davet varsa kullanır. */
+export async function createStore(): Promise<Store> {
   const invite = takeInvite(location.hash);
   if (invite) {
-    localStorage.setItem(INVITE, invite); // GitHub'a gidip dönünce kaybolmasın
+    remember(invite); // GitHub'a gidip dönünce kaybolmasın
     history.replaceState(null, "", location.pathname + location.search);
   }
-  const db = createClient(url, key, { auth: { flowType: "pkce" } });
-  const { data: { session } } = await db.auth.getSession();
-  if (!session) return new GuestStore("signedOut", db);
-
-  const find = async (): Promise<Member | null> => {
-    const { data, error } = await db.from("members").select("user_id, login, avatar").eq("user_id", session.user.id).maybeSingle();
-    if (error) throw new Error(error.message);
-    return data && { userId: data.user_id, login: data.login, avatar: data.avatar };
-  };
-  let me = await find();
-  const code = localStorage.getItem(INVITE);
-  if (!me && code) {
-    const { data, error } = await db.rpc("join_group", { invite_code: code });
-    if (error) throw new Error(error.message);
-    if (data) me = await find();
+  let answer = await ask();
+  const code = remembered();
+  if (answer.access === "noInvite" && code) {
+    await send("join", { code }).catch(() => {}); // geçersiz kod: davet notu gösterilir
+    remember(null);
+    answer = await ask();
   }
-  localStorage.removeItem(INVITE);
-  return me ? new SupabaseStore(db, me) : new GuestStore("noInvite", db);
+  if (answer.access !== "member") return new GuestStore(answer.access);
+  remember(null);
+  return new ApiStore(answer.me!);
 }

@@ -26,7 +26,7 @@ const number = (name: string, fallback: number) => (process.env[name] ? Number(p
 const token = process.env.GITHUB_TOKEN;
 const maxCards = number("MAX_CARDS", config.maxCards);
 if (!token) throw new Error("GITHUB_TOKEN gerekli.");
-if (maxCards > 0 && !process.env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY gerekli. Kart yazmadan taramak için MAX_CARDS=0 kullan.");
+if (maxCards > 0 && !process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) throw new Error("ANTHROPIC_AUTH_TOKEN ya da ANTHROPIC_API_KEY gerekli. Kart yazmadan taramak için MAX_CARDS=0 kullan.");
 
 const empty = emptyData();
 const input = {

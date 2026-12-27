@@ -1,0 +1,10 @@
+[Unit]
+Description=Keşif botunu her sabah çalıştır
+
+[Timer]
+OnCalendar=*-*-* 07:23
+# Bilgisayar o saatte kapalıysa açılınca çalışır
+Persistent=true
+
+[Install]
+WantedBy=timers.target

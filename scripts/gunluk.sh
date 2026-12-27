@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Günlük çalışma: projeleri tarar, kartları yazar, sonucu depoya gönderir. Vercel gönderimden sonra sayfayı yeniler.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")/.."
+
+set -a
+. "${KESIF_ENV:-$HOME/.config/kesif/env}" # ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN
+set +a
+GITHUB_TOKEN="$(gh auth token)"
+export GITHUB_TOKEN
+
+git pull --ff-only --quiet
+npm ci --silent --no-audit --no-fund
+npm run --silent bot
+git add data web/public
+if git diff --cached --quiet; then exit 0; fi
+git commit --quiet -m "data: $(date +%F)"
+git push --quiet

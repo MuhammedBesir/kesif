@@ -19,6 +19,19 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = {}, ...
   return el;
 }
 
+/** Süs simgesi; adı düğmenin aria-label'ından gelir. */
+function icon(path: string) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS(ns, "path");
+  p.setAttribute("d", path);
+  svg.append(p);
+  return svg;
+}
+const UNDO = "M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3", INFO = "M12 10.5V18M12 6v.01", CLOSE = "M6 6l12 12M18 6 6 18";
+
 const TABS = ["Keşfet", "Listemiz", "20 bin kulübü"] as const;
 const SEEN = "kesif-gorulen-eslesmeler";
 const THRESHOLD = 90;
@@ -30,7 +43,7 @@ const age = (card: Card, today: string) => {
   return n < 1 ? "Bugün açıldı" : `${n} günlük proje`;
 };
 
-export async function mount(root: HTMLElement, store: Store, data: PageData, today: string, { animate = true } = {}): Promise<void> {
+export async function mount(root: HTMLElement, store: Store, data: PageData, today: string, { animate = true, notice }: { animate?: boolean; notice?: string } = {}): Promise<void> {
   const byId = new Map(data.cards.map((c) => [c.id, c]));
   const me = store.me?.userId ?? "ziyaretçi";
   let shared: Shared = { members: [], swipes: [], status: {} };
@@ -46,7 +59,7 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
   const nav = h("nav", { "aria-label": "Bölümler" });
   const status = h("div", { role: "status", class: "toast" });
   const dialog = h("dialog", { "aria-labelledby": "eslesme" });
-  root.replaceChildren(header(), view, nav, status, dialog);
+  root.replaceChildren(h("header", { class: "bar" }, h("strong", {}, "Keşif"), nav), view, status, dialog);
 
   let timer: ReturnType<typeof setTimeout>;
   function say(message: string, action?: HTMLElement) {
@@ -55,7 +68,7 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
     timer = setTimeout(() => status.replaceChildren(), 7000);
   }
   function signIn() {
-    return h("button", { class: "small", onclick: () => store.signIn().catch(() => say("Giriş açılamadı. Yeniden dene.")) }, "Giriş yap");
+    return h("button", { class: "pill solid", onclick: () => store.signIn().catch(() => say("Giriş açılamadı. Yeniden dene.")) }, "GitHub ile gir");
   }
   function accessNote() {
     if (store.access === "signedOut") return "Kaydetmek ve ortak listeyi görmek için GitHub ile giriş yap.";
@@ -64,11 +77,10 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
     return "Ortak liste henüz kurulmadı. Kartlara bakabilirsin.";
   }
 
-  function header() {
-    const account = store.access === "signedOut" ? signIn()
-      : store.access !== "member" && store.access !== "noInvite" ? null
-      : h("button", { class: "small", onclick: async () => { await store.signOut(); location.reload(); } }, "Çıkış");
-    return h("header", {}, h("div", {}, h("h1", {}, "İnsanlar bu hafta ne yapıyor?"), data.week && h("p", {}, data.week.text)), account);
+  function account() {
+    if (store.access === "signedOut") return signIn();
+    if (store.access !== "member" && store.access !== "noInvite") return null;
+    return h("button", { class: "pill", onclick: () => store.signOut().then(() => location.reload(), () => say("Çıkış yapılamadı. Yeniden dene.")) }, "Çıkış yap");
   }
 
   const mine = () => new Map(shared.swipes.filter((s) => s.userId === me).map((s) => [s.repoId, s.saved]));
@@ -103,11 +115,11 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
     if (!others) return;
     markSeen([id]);
     dialog.replaceChildren(
-      h("h2", { id: "eslesme" }, "Eşleşme!"), h("p", { class: "what" }, byId.get(id)!.title),
+      h("h2", { id: "eslesme" }, "Eşleşme!"), h("p", { class: "title" }, byId.get(id)!.title),
       h("p", {}, `Bunu ${names(others)} da kaydetti. Birlikte deneyelim listesine eklendi.`),
-      h("div", { class: "row" },
-        h("button", { onclick: () => dialog.close() }, "Devam et"),
-        h("button", { class: "save", onclick: () => { dialog.close(); go("Listemiz"); } }, "Listeyi aç")));
+      h("div", { class: "pair" },
+        h("button", { class: "pill", onclick: () => dialog.close() }, "Devam et"),
+        h("button", { class: "pill solid", onclick: () => { dialog.close(); go("Listemiz"); } }, "Listeyi aç")));
     if (!dialog.open) dialog.showModal();
   }
 
@@ -177,19 +189,18 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
 
   function cardView(card: Card, i: number) {
     const top = i === 0;
+    const opened = top && open;
     const image = /^img\/\d+\.webp$/.test(card.image ?? "") ? card.image : null;
     const facts: [string, string][] = [
       ["Platform", card.platform], ["Kurulum", `${card.setup.level}. ${card.setup.note}`],
       ["Lisans", card.license ?? "Belirtilmemiş"], ["Dikkat", card.caution]];
-    const el = h("article", { class: `card ${["top", "b1", "b2"][i]}${top && open ? " open" : ""}`, "aria-hidden": !top && "true", inert: !top },
-      h("div", { class: "cover" },
-        image && h("i", { style: `background-image:url(${image})` }),
-        image ? h("img", { src: image, alt: "", draggable: "false" }) : h("b", {}, card.name.split("/")[1])),
+    const el = h("article", { class: `card ${["top", "b1", "b2"][i]}${opened ? " open" : ""}`, "data-topic": card.topic, "aria-hidden": !top && "true", inert: !top },
       h("div", { class: "body" },
-        h("p", { class: "name" }, top && open ? link(card.name) : card.name),
-        h("h2", { class: "what" }, card.title), h("p", {}, card.why),
-        top && open && h("dl", {}, ...facts.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))),
-        h("div", { class: "grow" }, h("div", {}, h("strong", {}, `${number(card.stars)} yıldız`), age(card, today)), chart(card))),
+        h("p", { class: "name" }, opened ? link(card.name) : card.name),
+        h("h2", {}, card.title), h("p", { class: "why" }, card.why),
+        opened ? h("dl", {}, ...facts.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v))))
+          : h("div", { class: "frame" }, image ? h("img", { src: image, alt: "", draggable: "false" }) : chart(card)),
+        h("div", { class: "grow" }, h("strong", {}, number(card.stars)), h("span", {}, "yıldız", h("br"), age(card, today)), (image || opened) && chart(card))),
       top && h("div", { class: "stamp yes" }, "Kaydet"), top && h("div", { class: "stamp no" }, "Geç"));
     if (top) drag(el);
     return el;
@@ -209,6 +220,7 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
       if (!moved) {
         if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - y)) return;
         moved = true;
+        el.classList.add("held"); // alttaki kartın yazısı ancak sürüklerken görünür
         el.setPointerCapture(e.pointerId);
       }
       el.style.transform = `translateX(${dx}px) rotate(${dx / 22}deg)`;
@@ -220,6 +232,7 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
       down = false;
       const up = e.type === "pointerup";
       if (moved && up && Math.abs(dx) > THRESHOLD) return void swipe(dx > 0);
+      el.classList.remove("held");
       el.classList.add("move");
       el.style.transform = "";
       stamp(".yes", 0);
@@ -236,21 +249,23 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
     const chip = (label: string, value: string | null) =>
       h("button", { "aria-pressed": String(topic === value), onclick: () => { topic = value; open = false; render(); } }, label);
     return [
-      h("div", { class: "chips", role: "group", "aria-label": "Konu" }, chip("Hepsi", null), ...topics.map((t) => chip(t, t))),
-      h("div", { class: "deck" }, ...(cards.length ? cards.slice(0, 3).map(cardView)
-        : [h("p", { class: "end" }, data.cards.length ? "Buradaki bütün projelere baktın. Yeni kartlar her sabah gelir." : "Henüz kart yok. İlk kartlar botun ilk çalışmasından sonra gelir.")])),
-      h("div", { class: "act" },
-        h("button", { disabled: !cards.length, onclick: () => swipe(false) }, "Geç"),
-        h("button", { disabled: !undoable.length, onclick: undo }, "Geri al"),
-        h("button", { disabled: !cards.length, onclick: () => { open = !open; render(); } }, open ? "Kapat" : "Detay"),
-        h("button", { class: "save", disabled: !cards.length, onclick: () => swipe(true) }, "Kaydet")),
-      cards.length > 0 && h("p", { class: "hint" }, `${cards.length} proje kaldı. Sağa kaydır: kaydet. Sola kaydır: geç.`),
+      h("div", { class: "side" },
+        h("h1", {}, "İnsanlar bu hafta ne yapıyor?"), data.week && h("p", { class: "lead" }, data.week.text),
+        h("div", { class: "chips", role: "group", "aria-label": "Konu" }, chip("Hepsi", null), ...topics.map((t) => chip(t, t)))),
+      h("div", { class: "stage" },
+        h("div", { class: "deck" }, ...(cards.length ? cards.slice(0, 3).map(cardView)
+          : [h("p", { class: "end" }, data.cards.length ? "Buradaki bütün projelere baktın. Yeni kartlar her sabah gelir." : "Henüz kart yok. İlk kartlar botun ilk çalışmasından sonra gelir.")])),
+        h("div", { class: "act" },
+          h("button", { class: "round", "aria-label": "Geri al", disabled: !undoable.length, onclick: undo }, icon(UNDO)),
+          h("button", { class: "pill", disabled: !cards.length, onclick: () => swipe(false) }, "Geç"),
+          h("button", { class: "pill solid", disabled: !cards.length, onclick: () => swipe(true) }, "Kaydet"),
+          h("button", { class: "round", "aria-label": open ? "Kapat" : "Detay", disabled: !cards.length, onclick: () => { open = !open; render(); } }, icon(open ? CLOSE : INFO)))),
     ];
   }
 
   function row(id: number, note: string, control?: HTMLElement) {
     const card = byId.get(id)!;
-    return h("li", {}, h("div", {}, h("strong", {}, card.title), h("p", {}, link(card.name)), h("p", { class: "muted" }, note)), control);
+    return h("li", { "data-topic": card.topic }, h("div", {}, h("p", {}, link(card.name)), h("h3", {}, card.title), h("p", {}, note)), control);
   }
 
   function statusPicker(id: number) {
@@ -270,35 +285,37 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
   }
 
   function list(): Child[] {
-    if (store.access !== "member") return [h("p", { class: "end" }, accessNote()), store.access === "signedOut" && signIn()];
-    const section = (title: string, empty: string, rows: HTMLElement[]) =>
-      h("section", {}, h("h2", {}, title), rows.length ? h("ul", { class: "list" }, ...rows) : h("p", { class: "muted" }, empty));
+    if (store.access !== "member") return [h("h1", {}, "Listemiz"), h("p", { class: "lead" }, accessNote()), account()];
+    const section = (title: string, empty: string, rows: HTMLElement[], kind = "list") =>
+      h("section", {}, h("h2", {}, title), rows.length ? h("ul", { class: kind }, ...rows) : h("p", {}, empty));
     const matched = listed();
     const matchedIds = new Set(matched.map(([id]) => id));
     const single = shared.swipes.filter((s) => s.saved && !matchedIds.has(s.repoId) && byId.has(s.repoId)).reverse();
     return [
+      h("h1", {}, "Listemiz"),
       section("Birlikte deneyelim", "İki kişi aynı projeyi kaydedince burada görünür.",
-        matched.map(([id, users]) => row(id, `Kaydedenler: ${names(users)}`, statusPicker(id)))),
+        matched.map(([id, users]) => row(id, `Kaydedenler: ${names(users)}`, statusPicker(id))), "blocks"),
       section("Arkadaşlarının kaydettikleri", "Şu an bekleyen bir şey yok.",
         single.filter((s) => s.userId !== me).map((s) => row(s.repoId, `Kaydeden: ${login(s.userId)}`,
-          h("button", { class: "small", onclick: async () => { await record(s.repoId, true); render(); } }, "Ben de isterim")))),
+          h("button", { class: "pill", onclick: async () => { await record(s.repoId, true); render(); } }, "Ben de isterim")))),
       section("Senin kaydettiklerin", "Bir kartı sağa kaydırınca burada birikir.",
         single.filter((s) => s.userId === me).map((s) => row(s.repoId, "Henüz başka kaydeden yok",
-          h("button", { class: "small", onclick: async () => {
+          h("button", { class: "pill", onclick: async () => {
             try { await store.undo(s.repoId); setLocal(s.repoId, null); undoable = undoable.filter((id) => id !== s.repoId); } catch { say("Çıkarılamadı. Yeniden dene."); }
             render();
           } }, "Çıkar")))),
+      account(),
     ];
   }
 
   function clubView(): Child[] {
     const dates = [...new Set(data.club.map((c) => c.date))];
     return [
-      h("p", { class: "muted" }, "20 bin yıldızı yeni geçen projeler."),
-      ...dates.map((date) => h("section", {}, h("h2", {}, dayName(date)),
+      h("h1", {}, "20 bin kulübü"), h("p", { class: "lead" }, "20 bin yıldızı yeni geçen projeler."),
+      ...dates.map((date) => h("section", { class: "day" }, h("h2", {}, dayName(date)),
         h("ul", { class: "list" }, ...data.club.filter((c) => c.date === date).map((c) =>
-          h("li", {}, h("div", {}, h("strong", {}, link(c.name)), h("p", {}, c.description),
-            h("p", { class: "muted" }, `${number(c.stars)} yıldız${c.language ? `, ${c.language}` : ""}`))))))),
+          h("li", {}, h("div", {}, h("h3", {}, link(c.name)), h("p", {}, c.description),
+            h("p", {}, `${number(c.stars)} yıldız${c.language ? `, ${c.language}` : ""}`))))))),
       !dates.length && h("p", { class: "end" }, "Henüz kayıt yok."),
     ];
   }
@@ -313,7 +330,7 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
 
   function retryView(): Child[] {
     return [h("p", { class: "end" }, "Ortak liste yüklenemedi. İnternetini kontrol et."),
-      h("button", { class: "small", onclick: async () => { await reload(); render(); } }, "Yeniden dene")];
+      h("button", { class: "pill", onclick: async () => { await reload(); render(); } }, "Yeniden dene")];
   }
 
   function render() {
@@ -340,4 +357,5 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
 
   await reload();
   render();
+  if (notice) say(notice);
 }

@@ -9,12 +9,12 @@
     "typecheck": "tsc --noEmit",
     "build": "vite build",
     "dev": "vite",
-    "bot": "tsx bot/main.ts",
-    "heartbeat": "tsx bot/heartbeat.ts"
+    "bot": "tsx bot/main.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
-    "@supabase/supabase-js": "^2.121.0",
+    "@fontsource-variable/inter": "^6.0.1",
+    "@neondatabase/serverless": "^1.2.2",
     "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
