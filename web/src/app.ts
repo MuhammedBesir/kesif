@@ -1,7 +1,7 @@
 import { daysBetween } from "../../bot/dates";
 import type { Card, ClubEntry, Week } from "../../bot/types";
 import { deck, matches, STATUSES, type Shared, type Status } from "./logic";
-import type { Store } from "./store";
+import { GUEST, type Store } from "./store";
 
 export type PageData = { cards: Card[]; club: ClubEntry[]; week: Week | null };
 type Child = Node | string | null | false | undefined;
@@ -45,9 +45,9 @@ const age = (card: Card, today: string) => {
 
 export async function mount(root: HTMLElement, store: Store, data: PageData, today: string, { animate = true, notice }: { animate?: boolean; notice?: string } = {}): Promise<void> {
   const byId = new Map(data.cards.map((c) => [c.id, c]));
-  const me = store.me?.userId ?? "ziyaretçi";
+  const me = store.me?.userId ?? GUEST;
   let shared: Shared = { members: [], swipes: [], status: {} };
-  let loaded = store.access !== "member"; // üyenin listesi gelmeden kaydırma eski kaydı ezebilir
+  let loaded = false; // üyenin listesi gelmeden kaydırma eski kaydı ezebilir
   let revision = 0; // yerel her değişiklikte artar; eskiyen cevaplar atılır
   let tab: (typeof TABS)[number] = "Keşfet";
   let topic: string | null = null;
@@ -62,19 +62,19 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
   root.replaceChildren(h("header", { class: "bar" }, h("strong", {}, "Keşif"), nav), view, status, dialog);
 
   let timer: ReturnType<typeof setTimeout>;
-  function say(message: string, action?: HTMLElement) {
+  function say(message: string) {
     clearTimeout(timer);
-    status.replaceChildren(h("span", {}, message), ...(action ? [action] : []));
+    status.replaceChildren(h("span", {}, message));
     timer = setTimeout(() => status.replaceChildren(), 7000);
   }
   function signIn() {
     return h("button", { class: "pill solid", onclick: () => store.signIn().catch(() => say("Giriş açılamadı. Yeniden dene.")) }, "GitHub ile gir");
   }
   function accessNote() {
-    if (store.access === "signedOut") return "Kaydetmek ve ortak listeyi görmek için GitHub ile giriş yap.";
-    if (store.access === "noInvite") return "Kaydetmek için davet bağlantısı gerekiyor. Gruptan birinden iste ve bağlantıyı bu tarayıcıda aç.";
-    if (store.access === "unreachable") return "Ortak listeye şu an ulaşılamıyor. Biraz sonra sayfayı yenile.";
-    return "Ortak liste henüz kurulmadı. Kartlara bakabilirsin.";
+    if (store.access === "signedOut") return "Kaydettiklerin bu cihazda duruyor. Arkadaşlarınla ortak liste için GitHub ile gir.";
+    if (store.access === "noInvite") return "Kaydettiklerin bu cihazda duruyor. Ortak listeye katılmak için arkadaşının gönderdiği davet bağlantısını bu tarayıcıda aç.";
+    if (store.access === "unreachable") return "Ortak listeye şu an ulaşılamıyor. Kaydettiklerin bu cihazda duruyor.";
+    return "Kaydettiklerin bu cihazda duruyor. Ortak liste henüz kurulmadı.";
   }
 
   function account() {
@@ -97,13 +97,12 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
   const listed = () => [...matches(shared.swipes)].filter(([id]) => byId.has(id));
 
   async function reload() {
-    if (store.access !== "member") return;
     const started = revision;
     try {
       const next = await store.load();
       if (revision !== started) return;
       const members = new Set(next.members.map((m) => m.userId));
-      shared = { ...next, swipes: next.swipes.filter((s) => members.has(s.userId)) };
+      shared = { ...next, swipes: next.swipes.filter((s) => s.userId === me || members.has(s.userId)) };
       loaded = true;
     } catch {
       if (loaded) say("Liste yenilenemedi. İnternetini kontrol et.");
@@ -125,10 +124,6 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
 
   /** Kaydı önce ekranda uygular; depo reddederse geri alır. */
   async function record(id: number, saved: boolean): Promise<boolean> {
-    if (store.access !== "member" && saved) {
-      say(accessNote(), store.access === "signedOut" ? signIn() : undefined);
-      return false;
-    }
     const before = mine().get(id) ?? null;
     setLocal(id, saved);
     try {
@@ -285,12 +280,19 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
   }
 
   function list(): Child[] {
-    if (store.access !== "member") return [h("h1", {}, "Listemiz"), h("p", { class: "lead" }, accessNote()), account()];
+    const guest = store.access !== "member";
     const section = (title: string, empty: string, rows: HTMLElement[], kind = "list") =>
       h("section", {}, h("h2", {}, title), rows.length ? h("ul", { class: kind }, ...rows) : h("p", {}, empty));
     const matched = listed();
     const matchedIds = new Set(matched.map(([id]) => id));
     const single = shared.swipes.filter((s) => s.saved && !matchedIds.has(s.repoId) && byId.has(s.repoId)).reverse();
+    const own = section("Senin kaydettiklerin", "Bir kartı sağa kaydırınca burada birikir.",
+      single.filter((s) => s.userId === me).map((s) => row(s.repoId, guest ? "Bu cihazda kayıtlı" : "Henüz başka kaydeden yok",
+        h("button", { class: "pill", onclick: async () => {
+          try { await store.undo(s.repoId); setLocal(s.repoId, null); undoable = undoable.filter((id) => id !== s.repoId); } catch { say("Çıkarılamadı. Yeniden dene."); }
+          render();
+        } }, "Çıkar"))));
+    if (guest) return [h("h1", {}, "Listemiz"), h("p", { class: "lead" }, accessNote()), account(), own];
     return [
       h("h1", {}, "Listemiz"),
       section("Birlikte deneyelim", "İki kişi aynı projeyi kaydedince burada görünür.",
@@ -298,12 +300,7 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
       section("Arkadaşlarının kaydettikleri", "Şu an bekleyen bir şey yok.",
         single.filter((s) => s.userId !== me).map((s) => row(s.repoId, `Kaydeden: ${login(s.userId)}`,
           h("button", { class: "pill", onclick: async () => { await record(s.repoId, true); render(); } }, "Ben de isterim")))),
-      section("Senin kaydettiklerin", "Bir kartı sağa kaydırınca burada birikir.",
-        single.filter((s) => s.userId === me).map((s) => row(s.repoId, "Henüz başka kaydeden yok",
-          h("button", { class: "pill", onclick: async () => {
-            try { await store.undo(s.repoId); setLocal(s.repoId, null); undoable = undoable.filter((id) => id !== s.repoId); } catch { say("Çıkarılamadı. Yeniden dene."); }
-            render();
-          } }, "Çıkar")))),
+      own,
       account(),
     ];
   }

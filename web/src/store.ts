@@ -30,13 +30,25 @@ async function send(route: string, body: object = {}): Promise<void> {
   if (!res.ok) throw new Error(`${route}: ${res.status}`);
 }
 
-/** Üye olmayan: hiçbir şey saklanmaz. */
+const LOCAL = "kesif-kaydirmalar";
+export const GUEST = "ziyaretçi";
+const readLocal = (): Swipe[] => { try { return JSON.parse(localStorage.getItem(LOCAL) ?? "[]"); } catch { return []; } };
+const writeLocal = (swipes: Swipe[]) => { try { localStorage.setItem(LOCAL, JSON.stringify(swipes)); } catch { /* yalnızca bu oturumda kalır */ } };
+
+/** Üye olmayan: kaydırmalar kendi cihazında durur, gruba katılınca taşınır. */
 export class GuestStore implements Store {
   me = null;
+  private swipes = readLocal();
   constructor(public access: Exclude<Access, "member">) {}
-  async load(): Promise<Shared> { return { members: [], swipes: [], status: {} }; }
-  async swipe() {}
-  async undo() {}
+  async load(): Promise<Shared> { return { members: [], swipes: [...this.swipes], status: {} }; }
+  async swipe(repoId: number, saved: boolean) {
+    this.swipes = [...this.swipes.filter((s) => s.repoId !== repoId), { userId: GUEST, repoId, saved }];
+    writeLocal(this.swipes);
+  }
+  async undo(repoId: number) {
+    this.swipes = this.swipes.filter((s) => s.repoId !== repoId);
+    writeLocal(this.swipes);
+  }
   async setStatus() {}
   async signIn() { location.assign("/api/login"); }
   signOut() { return send("logout"); }
@@ -89,5 +101,8 @@ export async function createStore(): Promise<Store> {
   }
   if (answer.access !== "member") return new GuestStore(answer.access);
   remember(null);
+  const known = new Set(answer.swipes.filter((s) => s.userId === answer.me!.userId).map((s) => s.repoId));
+  const moved = await Promise.allSettled(readLocal().filter((s) => !known.has(s.repoId)).map(({ repoId, saved }) => send("swipe", { repoId, saved })));
+  if (moved.every((m) => m.status === "fulfilled")) writeLocal([]);
   return new ApiStore(answer.me!);
 }

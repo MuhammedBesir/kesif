@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fallbackCard } from "../bot/card";
 import type { Card } from "../bot/types";
 import { mount } from "../web/src/app";
-import { GuestStore, MemoryStore } from "../web/src/store";
+import { createStore, GuestStore, MemoryStore } from "../web/src/store";
 import { daysAgo, repo, TODAY } from "./helpers";
 
 const card = (id: number, over: Partial<Card> = {}): Card =>
@@ -110,24 +110,57 @@ describe("Keşfet", () => {
 });
 
 describe("üye olmayan", () => {
-  it("ziyaretçi gezer, kaydedemez", async () => {
-    await start(new GuestStore("signedOut"));
+  it.each(["signedOut", "noInvite", "unavailable", "unreachable"] as const)("%s: uyarı görmeden kaydeder, sayfa yenilenince durur", async (access) => {
+    await start(new GuestStore(access));
     await click("Kaydet");
+    expect(root.querySelector("[role=status]")!.textContent).toBe("");
+    expect(title()).toBe("Proje 2");
+    await start(new GuestStore(access));
+    expect(title()).toBe("Proje 2");
+    await click("Listemiz");
+    expect(text()).toMatch(/Senin kaydettiklerin.*Proje 1/s);
+    await click("Çıkar"); await click("Keşfet");
     expect(title()).toBe("Proje 1");
-    expect(root.querySelector("[role=status]")!.textContent).toContain("GitHub ile giriş");
-    await click("Geç");
-    expect(title()).toBe("Proje 2");
-    await click("Listemiz"); await click("Keşfet");
-    expect(title()).toBe("Proje 2");
   });
-  it("sunucuya ulaşılamıyorsa kurulmadı demez", async () => {
-    await start(new GuestStore("unreachable")); await click("Kaydet");
-    expect(root.querySelector("[role=status]")!.textContent).toContain("ulaşılamıyor");
+  it("geçtiği kartı hatırlar, geri alabilir", async () => {
+    await start(new GuestStore("signedOut"));
+    await click("Geç"); await click("Listemiz"); await click("Keşfet");
+    expect(title()).toBe("Proje 2");
+    await click("Geri al");
+    expect(title()).toBe("Proje 1");
   });
-  it("davetsiz hesaba davet gerektiğini söyler", async () => {
-    await start(new GuestStore("noInvite"));
-    await click("Kaydet");
-    expect(root.querySelector("[role=status]")!.textContent).toContain("davet bağlantısı");
+  it("tarayıcı saklamaya izin vermezse de çalışır", async () => {
+    const block = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("dolu"); });
+    await start(new GuestStore("signedOut")); await click("Kaydet");
+    expect(title()).toBe("Proje 2");
+    block.mockRestore();
+  });
+});
+
+describe("gruba katılınca", () => {
+  const server = (own: object[], fail = false) => {
+    const sent: any[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: any) => {
+      if (url === "/api/state") return Response.json({ access: "member", me: ada, members: [ada], swipes: own, status: {} });
+      sent.push(JSON.parse(init.body));
+      return new Response("{}", { status: fail ? 500 : 200 });
+    });
+    return sent;
+  };
+  const local = async () => { const g = new GuestStore("noInvite"); await g.swipe(1, true); await g.swipe(2, false); };
+  it("cihazdaki kayıtları taşır, sunucudakini ezmez, bir kez yapar", async () => {
+    await local();
+    const sent = server([{ userId: "a", repoId: 2, saved: true }]);
+    await createStore(); await createStore();
+    expect(sent).toEqual([{ repoId: 1, saved: true }]);
+    vi.unstubAllGlobals();
+  });
+  it("taşınamazsa kayıtlar silinmez", async () => {
+    await local();
+    server([], true);
+    await createStore();
+    vi.unstubAllGlobals();
+    expect((await new GuestStore("noInvite").load()).swipes).toHaveLength(2);
   });
 });
 
@@ -162,10 +195,11 @@ describe("Listemiz", () => {
     await click("Listemiz");
     expect(root.querySelector("select")).toBeNull();
   });
-  it("üye olmayana listeyi değil giriş notunu gösterir", async () => {
+  it("üye olmayana ortak listeyi değil nasıl katılacağını gösterir", async () => {
     await start(new GuestStore("signedOut")); await click("Listemiz");
     expect(root.querySelector("select")).toBeNull();
-    expect(text()).toContain("GitHub ile giriş yap");
+    expect(text()).not.toContain("Arkadaşlarının kaydettikleri");
+    expect(button("GitHub ile gir")).toBeTruthy();
   });
 });
 
