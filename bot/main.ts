@@ -45,4 +45,5 @@ for (const [id, image] of images) await writeFile(join(root, `web/public/img/${i
 await writeFile(paths.cards, JSON.stringify(data.cards));
 await writeFile(paths.club, JSON.stringify(data.club));
 await writeFile(paths.week, JSON.stringify(data.week));
+await writeFile(join(root, "web/public/data/meta.json"), JSON.stringify({ updated: toDate(Date.now()) }));
 await writeFile(paths.state, JSON.stringify(data.state));

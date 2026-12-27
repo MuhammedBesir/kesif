@@ -20,11 +20,12 @@ const button = (name: string) => {
 };
 const settle = () => new Promise((r) => setTimeout(r, 20));
 const click = async (name: string) => { button(name).click(); await settle(); };
+const sheet = () => root.querySelector("dialog.sheet[open]");
 const title = () => root.querySelector(".card.top h2")?.textContent;
 const start = async (store: any, cards = [card(1), card(2, { addedAt: daysAgo(1) })]) =>
-  mount(root, store, { cards, club, week: { from: TODAY, text: "Asistanlar önde." } }, TODAY, { animate: false });
+  mount(root, store, { cards, club, updated: TODAY, week: { from: TODAY, text: "Asistanlar önde." } }, TODAY, { animate: false });
 
-beforeEach(() => { document.body.innerHTML = "<div id=app></div>"; root = document.getElementById("app")!; localStorage.clear(); });
+beforeEach(() => { history.replaceState(null, "", "/"); document.body.innerHTML = "<div id=app></div>"; root = document.getElementById("app")!; localStorage.clear(); });
 
 describe("Keşfet", () => {
   it("Kaydet depoya yazar ve sıradakini getirir", async () => {
@@ -104,8 +105,12 @@ describe("Keşfet", () => {
   it("detayda bilgileri ve GitHub bağlantısını gösterir", async () => {
     await start(new MemoryStore(ada, [ada]));
     await click("Detay");
-    expect(text()).toContain("Kurulum");
-    expect(root.querySelector<HTMLAnchorElement>(".card.top a")!.href).toBe("https://github.com/s/p1");
+    expect(sheet()!.textContent).toContain("Kurulum");
+    expect(sheet()!.querySelector("a")!.href).toBe("https://github.com/s/p1");
+    expect(location.hash).toBe("#proje/1");
+    await click("Kapat");
+    expect(sheet()).toBeNull();
+    expect(location.hash).toBe("");
   });
 });
 
@@ -141,7 +146,7 @@ describe("giriş yapınca", () => {
   const server = (own: object[], fail = false) => {
     const sent: any[] = [];
     vi.stubGlobal("fetch", async (url: string, init?: any) => {
-      if (url === "/api/state") return Response.json({ access: "member", me: ada, members: [ada], swipes: own, status: {} });
+      if (url === "/api/state") return Response.json({ access: "member", me: ada, members: [ada], swipes: own, status: {}, notes: [] });
       sent.push(JSON.parse(init.body));
       return new Response("{}", { status: fail ? 500 : 200 });
     });
@@ -205,7 +210,98 @@ describe("Listemiz", () => {
 
 it("20 bin kulübünü listeler", async () => {
   await start(new MemoryStore(ada, [ada]));
-  await click("20 bin kulübü");
+  await click("Kulüp");
   expect(text()).toContain("b/buyuk");
   expect(text()).toContain("20.100");
+});
+
+describe("proje sayfası", () => {
+  it("bağlantıyla doğrudan açılır, bilinmeyen proje sorun çıkarmaz", async () => {
+    history.replaceState(null, "", "#proje/2");
+    await start(new MemoryStore(ada, [ada]));
+    expect(sheet()!.textContent).toContain("Proje 2");
+    await click("Kapat");
+    history.replaceState(null, "", "#proje/999");
+    await start(new MemoryStore(ada, [ada]));
+    expect(sheet()).toBeNull();
+    expect(title()).toBe("Proje 1");
+  });
+  it("içinden kaydedince kapanır ve sıradaki kart gelir", async () => {
+    const store = new MemoryStore(ada, [ada]);
+    await start(store); await click("Detay");
+    ([...sheet()!.querySelectorAll("button")].find((b) => b.textContent === "Kaydet") as HTMLButtonElement).click(); await settle();
+    expect(store.swipes).toEqual([{ userId: "a", repoId: 1, saved: true }]);
+    expect(sheet()).toBeNull();
+    expect(title()).toBe("Proje 2");
+  });
+  it("paylaşma olmayan tarayıcıda bağlantıyı kopyalar", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    await start(new MemoryStore(ada, [ada])); await click("Detay"); await click("Paylaş");
+    expect(writeText).toHaveBeenCalledWith(`${location.origin}/p/1`);
+    expect(sheet()!.textContent).toContain("Bağlantı kopyalandı");
+    vi.unstubAllGlobals();
+  });
+  it("not ekler, yalnızca kendi notunu sildirir, HTML'yi düz gösterir", async () => {
+    const store = new MemoryStore(ada, [ada, can]);
+    await store.note(1, "benim"); store.notes.push({ id: 99, userId: "b", repoId: 1, text: "<img src=x>", at: "2026-12-26T10:00:00Z" });
+    await start(store); await click("Detay");
+    expect(sheet()!.querySelectorAll(".notes li")).toHaveLength(2);
+    expect(sheet()!.querySelector(".notes img")).toBeNull();
+    expect(sheet()!.querySelectorAll("[aria-label='Notu sil']")).toHaveLength(1);
+    sheet()!.querySelector("textarea")!.value = "  Denedim, güzel ";
+    await click("Not ekle");
+    expect(store.notes.at(-1)).toMatchObject({ userId: "a", repoId: 1, text: "Denedim, güzel" });
+    await click("Notu sil");
+    expect(sheet()!.querySelectorAll(".notes li")).toHaveLength(2);
+  });
+  it("not gönderilemezse yazı kaybolmaz", async () => {
+    const store = new MemoryStore(ada, [ada]);
+    vi.spyOn(store, "note").mockRejectedValue(new Error("ağ"));
+    await start(store); await click("Detay");
+    sheet()!.querySelector("textarea")!.value = "Uzun yazı";
+    await click("Not ekle");
+    expect(sheet()!.querySelector("textarea")!.value).toBe("Uzun yazı");
+    expect(sheet()!.textContent).toContain("Not eklenemedi");
+  });
+  it("ziyaretçiye not alanı göstermez", async () => {
+    await start(new GuestStore("signedOut")); await click("Detay");
+    expect(sheet()!.querySelector("textarea")).toBeNull();
+  });
+});
+
+describe("arşiv", () => {
+  it("eski kartları da listeler, yazdıkça süzer, yazma alanını bozmaz", async () => {
+    await start(new MemoryStore(ada, [ada]), [card(1, { title: "Işık" }), card(2, { title: "Çizim", addedAt: daysAgo(200) })]);
+    await click("Arşiv");
+    expect(root.querySelectorAll("main li")).toHaveLength(2);
+    const input = root.querySelector<HTMLInputElement>("input[type=search]")!;
+    input.value = "cizim"; input.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(root.querySelector("main li")!.textContent).toContain("Çizim");
+    expect(root.querySelectorAll("main li")).toHaveLength(1);
+    expect(root.querySelector("input[type=search]")).toBe(input);
+    input.value = "yok"; input.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(text()).toContain("Aradığına uyan proje yok");
+    await click("Keşfet");
+  });
+});
+
+it("kulüpte erken yakalananı söyler", async () => {
+  await mount(root, new MemoryStore(ada, [ada]), { cards: [card(9, { addedAt: daysAgo(12) }), card(1)], club: [...club, { ...club[0]!, id: 1 }], week: null, updated: TODAY }, TODAY, { animate: false });
+  await click("Kulüp");
+  expect(text().match(/12 gün önce/g)).toHaveLength(1);
+  expect(text()).toContain("1 projeyi");
+});
+
+it("veri 2 günden eskiyse söyler", async () => {
+  const open = async (updated: string | null) => { await mount(root, new MemoryStore(ada, [ada]), { cards: [card(1)], club, week: null, updated }, TODAY, { animate: false }); return text(); };
+  expect(await open(daysAgo(3))).toContain("3 gündür");
+  expect(await open(daysAgo(2))).not.toContain("gündür");
+  expect(await open(null)).not.toContain("gündür");
+});
+
+it("klavyeyle basılan düğmede odak kalır", async () => {
+  await start(new MemoryStore(ada, [ada]), [card(1), card(2), card(3)]);
+  button("Geç").focus(); await click("Geç");
+  expect(document.activeElement!.textContent).toBe("Geç");
 });

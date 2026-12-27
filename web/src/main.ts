@@ -28,10 +28,13 @@ async function open(): Promise<Store> {
 const failed = new URLSearchParams(location.search).get("giris") === "hata";
 if (failed) history.replaceState(null, "", location.pathname);
 
+if (import.meta.env.PROD) navigator.serviceWorker?.register("/sw.js").catch(console.error);
+
 try {
-  const [store, cards, club, week] = await Promise.all([
-    open(), json<PageData["cards"]>("cards"), json<PageData["club"]>("club"), json<PageData["week"]>("week")]);
-  await mount(root, store, { cards, club, week }, toDate(Date.now()), { notice: failed ? "Giriş tamamlanmadı. Yeniden dene." : undefined });
+  const [store, cards, club, week, meta] = await Promise.all([
+    open(), json<PageData["cards"]>("cards"), json<PageData["club"]>("club"), json<PageData["week"]>("week"),
+    json<{ updated: string }>("meta").catch(() => null)]);
+  await mount(root, store, { cards, club, week, updated: meta?.updated ?? null }, toDate(Date.now()), { notice: failed ? "Giriş tamamlanmadı. Yeniden dene." : undefined });
 } catch (e) {
   console.error(e);
   root.textContent = "Projeler yüklenemedi. İnternetini kontrol edip sayfayı yenile.";

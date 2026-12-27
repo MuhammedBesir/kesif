@@ -1,4 +1,4 @@
-import type { Member, Shared, Status, Swipe } from "./logic";
+import type { Member, Note, Shared, Status, Swipe } from "./logic";
 
 /** unavailable: ortak liste kurulmamış; unreachable: sunucu cevap vermiyor */
 export type Access = "member" | "signedOut" | "unavailable" | "unreachable";
@@ -9,6 +9,8 @@ export interface Store {
   swipe(repoId: number, saved: boolean): Promise<void>;
   undo(repoId: number): Promise<void>;
   setStatus(repoId: number, status: Status): Promise<void>;
+  note(repoId: number, text: string): Promise<void>;
+  unnote(id: number): Promise<void>;
   signIn(): Promise<void>;
   signOut(): Promise<void>;
 }
@@ -34,7 +36,7 @@ export class GuestStore implements Store {
   me = null;
   private swipes = readLocal();
   constructor(public access: Exclude<Access, "member">) {}
-  async load(): Promise<Shared> { return { members: [], swipes: [...this.swipes], status: {} }; }
+  async load(): Promise<Shared> { return { members: [], swipes: [...this.swipes], status: {}, notes: [] }; }
   async swipe(repoId: number, saved: boolean) {
     this.swipes = [...this.swipes.filter((s) => s.repoId !== repoId), { userId: GUEST, repoId, saved }];
     writeLocal(this.swipes);
@@ -44,6 +46,8 @@ export class GuestStore implements Store {
     writeLocal(this.swipes);
   }
   async setStatus() {}
+  async note() {}
+  async unnote() {}
   async signIn() { location.assign("/api/login"); }
   signOut() { return send("logout"); }
 }
@@ -52,14 +56,17 @@ export class GuestStore implements Store {
 export class MemoryStore implements Store {
   access = "member" as const;
   status: Record<number, Status> = {};
+  notes: Note[] = [];
   constructor(public me: Member, private members: Member[], public swipes: Swipe[] = []) {}
-  async load(): Promise<Shared> { return structuredClone({ members: this.members, swipes: this.swipes, status: this.status }); }
+  async load(): Promise<Shared> { return structuredClone({ members: this.members, swipes: this.swipes, status: this.status, notes: this.notes }); }
   async swipe(repoId: number, saved: boolean) {
     await this.undo(repoId);
     this.swipes.push({ userId: this.me.userId, repoId, saved });
   }
   async undo(repoId: number) { this.swipes = this.swipes.filter((s) => s.repoId !== repoId || s.userId !== this.me.userId); }
   async setStatus(repoId: number, status: Status) { this.status[repoId] = status; }
+  async note(repoId: number, text: string) { this.notes.push({ id: Date.now() + this.notes.length, userId: this.me.userId, repoId, text, at: new Date().toISOString() }); }
+  async unnote(id: number) { this.notes = this.notes.filter((n) => n.id !== id || n.userId !== this.me.userId); }
   async signIn() {}
   async signOut() {}
 }
@@ -75,6 +82,8 @@ class ApiStore implements Store {
   swipe(repoId: number, saved: boolean) { return send("swipe", { repoId, saved }); }
   undo(repoId: number) { return send("undo", { repoId }); }
   setStatus(repoId: number, status: Status) { return send("status", { repoId, status }); }
+  note(repoId: number, text: string) { return send("note", { repoId, text }); }
+  unnote(id: number) { return send("unnote", { id }); }
   async signIn() {}
   signOut() { return send("logout"); }
 }

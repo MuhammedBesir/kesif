@@ -34,7 +34,7 @@ beforeAll(async () => {
   await pg.exec(readFileSync("db/schema.sql", "utf8"));
   app = createApp({ db: async (q, p) => (await pg.query<any>(q, p)).rows, env, fetch: github });
 });
-beforeEach(async () => { sent = []; await pg.exec("delete from members; delete from project_status"); });
+beforeEach(async () => { sent = []; await pg.exec("delete from members; delete from project_status; delete from notes"); });
 
 describe("giriş", () => {
   it("GitHub'a en az yetkiyle yönlendirir", async () => {
@@ -69,9 +69,13 @@ describe("giriş", () => {
     expect((await state(ada.slice(0, -3) + "xyz")).access).toBe("signedOut");
     expect((await state(cookies(a))).access).toBe("signedOut");
   });
-  it("çıkarılan üye hemen erişimi kaybeder", async () => {
-    const ada = await login("ada");
-    await pg.exec("delete from members where login = 'ada'");
+  it("çıkarılan üye hemen erişimi kaybeder, yeniden girince geri gelmez", async () => {
+    const ada = await login("ada"), can = await login("can");
+    await post("/api/swipe", { repoId: 1, saved: true }, ada);
+    await post("/api/note", { repoId: 1, text: "selam" }, ada);
+    await pg.exec("update members set removed = true where login = 'ada'");
+    expect((await state(await login("ada"))).access).toBe("signedOut");
+    expect(await state(can)).toMatchObject({ members: [{ userId: "2", login: "can" }], swipes: [], notes: [] });
     expect((await state(ada)).access).toBe("signedOut");
     expect((await post("/api/swipe", { repoId: 1, saved: true }, ada)).status).toBe(403);
   });
@@ -109,7 +113,7 @@ describe("ortak liste", () => {
     await post("/api/swipe", { repoId: 1, saved: true }, ada);
     for (const c of ["", cem]) {
       expect(await state(c)).toMatchObject({ members: [], swipes: [], status: {} });
-      for (const [p, b] of [["swipe", { repoId: 2, saved: true }], ["undo", { repoId: 1 }], ["status", { repoId: 1, status: "Denenecek" }]] as const)
+      for (const [p, b] of [["swipe", { repoId: 2, saved: true }], ["undo", { repoId: 1 }], ["status", { repoId: 1, status: "Denenecek" }], ["note", { repoId: 1, text: "x" }], ["unnote", { id: 1 }]] as const)
         expect((await post(`/api/${p}`, b, c)).status).toBe(403);
     }
   });
@@ -120,6 +124,42 @@ describe("ortak liste", () => {
       expect((await post("/api/swipe", b, ada)).status).toBe(400);
     expect((await get("/api/swipe", ada)).status).toBe(404);
     expect((await get("/api/yok")).status).toBe(404);
+  });
+});
+
+describe("notlar", () => {
+  it("üyeler görür, yalnızca yazan siler", async () => {
+    const [ada, can] = [await login("ada"), await login("can")];
+    expect((await post("/api/note", { repoId: 7, text: "  Denedim  " }, ada)).status).toBe(200);
+    const [note] = (await state(can)).notes;
+    expect(note).toMatchObject({ userId: "1", repoId: 7, text: "Denedim" });
+    expect(new Date(note.at).getTime()).toBeGreaterThan(Date.now() - 60_000);
+    await post("/api/unnote", { id: note.id }, can);
+    expect((await state(can)).notes).toHaveLength(1);
+    await post("/api/unnote", { id: note.id }, ada);
+    expect((await state(can)).notes).toEqual([]);
+  });
+  it("boş, uzun ve sınırı aşan notu almaz", async () => {
+    const ada = await login("ada");
+    for (const text of ["   ", "a".repeat(501), 5, null]) expect((await post("/api/note", { repoId: 7, text }, ada)).status).toBe(400);
+    await pg.exec("insert into notes (repo_id, member_id, text) select 1, 1, 'x' from generate_series(1, 300)");
+    expect((await post("/api/note", { repoId: 7, text: "bir daha" }, ada)).status).toBe(429);
+  });
+});
+
+describe("paylaşma sayfası", () => {
+  const page = (path: string) => createApp({ db: async () => [], env: {}, fetch: (async (u: any) => (String(u) === SITE + "/data/cards.json"
+    ? Response.json([{ id: 5, title: `Araç "><script>x</script>`, why: "Güzel & hızlı", image: "img/5.webp" }]) : new Response("", { status: 404 }))) as any })(new Request(SITE + path));
+  it("proje bilgisini güvenli yazar ve siteye yönlendirir", async () => {
+    const res = await page("/p/5"), html = await res.text();
+    expect(res.headers.get("content-type")).toContain("text/html");
+    expect(html).toContain('property="og:title" content="Araç &quot;&gt;&lt;script&gt;x&lt;/script&gt;"');
+    expect(html).toContain(`content="${SITE}/img/5.webp"`);
+    expect(html).toContain("url=/#proje/5");
+    expect(html).not.toContain("<script>");
+  });
+  it("bilinmeyen projede ana sayfaya gider", async () => {
+    for (const p of ["/p/6", "/p/abc"]) expect((await page(p)).headers.get("location")).toBe("/");
   });
 });
 
