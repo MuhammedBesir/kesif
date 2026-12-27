@@ -13,6 +13,7 @@ export async function sharePage(req: Request, request: typeof fetch): Promise<Re
   const image = `${url.origin}/${card.image && /^img\/\d+\.webp$/.test(card.image) ? card.image : "og.png"}`;
   const [title, why] = [escape(card.title), escape(card.why)];
   return new Response(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>${title}</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <meta property="og:title" content="${title}"><meta property="og:description" content="${why}"><meta property="og:image" content="${image}">
 <meta property="og:site_name" content="Keşif"><meta name="twitter:card" content="summary_large_image">
 <meta http-equiv="refresh" content="0;url=/#proje/${id}"></head><body><a href="/#proje/${id}">${title}</a></body></html>`,
