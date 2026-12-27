@@ -34,6 +34,8 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
   const byId = new Map(data.cards.map((c) => [c.id, c]));
   const me = store.me?.userId ?? "ziyaretçi";
   let shared: Shared = { members: [], swipes: [], status: {} };
+  let loaded = store.access !== "member"; // üyenin listesi gelmeden kaydırma eski kaydı ezebilir
+  let revision = 0; // yerel her değişiklikte artar; eskiyen cevaplar atılır
   let tab: (typeof TABS)[number] = "Keşfet";
   let topic: string | null = null;
   let open = false;
@@ -58,12 +60,13 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
   function accessNote() {
     if (store.access === "signedOut") return "Kaydetmek ve ortak listeyi görmek için GitHub ile giriş yap.";
     if (store.access === "noInvite") return "Kaydetmek için davet bağlantısı gerekiyor. Gruptan birinden iste ve bağlantıyı bu tarayıcıda aç.";
+    if (store.access === "unreachable") return "Ortak listeye şu an ulaşılamıyor. Biraz sonra sayfayı yenile.";
     return "Ortak liste henüz kurulmadı. Kartlara bakabilirsin.";
   }
 
   function header() {
     const account = store.access === "signedOut" ? signIn()
-      : store.access === "unavailable" ? null
+      : store.access !== "member" && store.access !== "noInvite" ? null
       : h("button", { class: "small", onclick: async () => { await store.signOut(); location.reload(); } }, "Çıkış");
     return h("header", {}, h("div", {}, h("h1", {}, "İnsanlar bu hafta ne yapıyor?"), data.week && h("p", {}, data.week.text)), account);
   }
@@ -72,6 +75,7 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
   const login = (id: string) => (id === me ? "sen" : shared.members.find((m) => m.userId === id)?.login ?? "eski üye");
   const names = (ids: string[]) => ids.map(login).join(", ");
   const setLocal = (repoId: number, saved: boolean | null) => {
+    revision++;
     shared.swipes = shared.swipes.filter((s) => s.userId !== me || s.repoId !== repoId);
     if (saved !== null) shared.swipes.push({ userId: me, repoId, saved });
   };
@@ -81,10 +85,16 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
   const listed = () => [...matches(shared.swipes)].filter(([id]) => byId.has(id));
 
   async function reload() {
+    if (store.access !== "member") return;
+    const started = revision;
     try {
-      shared = await store.load();
+      const next = await store.load();
+      if (revision !== started) return;
+      const members = new Set(next.members.map((m) => m.userId));
+      shared = { ...next, swipes: next.swipes.filter((s) => members.has(s.userId)) };
+      loaded = true;
     } catch {
-      say("Ortak liste yüklenemedi. İnternetini kontrol edip sayfayı yenile.");
+      if (loaded) say("Liste yenilenemedi. İnternetini kontrol et.");
     }
   }
 
@@ -117,14 +127,17 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
       return false;
     }
     undoable.push(id);
-    if (saved) celebrate(id);
+    if (saved) {
+      await reload(); // arkadaşı sayfa açıldıktan sonra kaydetmiş olabilir
+      if (mine().get(id)) celebrate(id);
+    }
     return true;
   }
 
   async function swipe(saved: boolean) {
     const top = view.querySelector<HTMLElement>(".card.top");
     const card = current()[0];
-    if (!top || !card || busy) return;
+    if (!top || !card || busy || !loaded) return;
     busy = true;
     if (animate) {
       top.classList.add("move");
@@ -298,13 +311,18 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
     scrollTo?.(0, 0);
   }
 
+  function retryView(): Child[] {
+    return [h("p", { class: "end" }, "Ortak liste yüklenemedi. İnternetini kontrol et."),
+      h("button", { class: "small", onclick: async () => { await reload(); render(); } }, "Yeniden dene")];
+  }
+
   function render() {
     const seen = new Set(seenMatches());
     const fresh = listed().filter(([id]) => !seen.has(id)).length;
     nav.replaceChildren(...TABS.map((t) =>
       h("button", { "aria-current": t === tab && "page", onclick: async () => { if (t === "Listemiz") await reload(); go(t); } },
         t, t === "Listemiz" && fresh > 0 && h("span", { class: "badge", "aria-label": `${fresh} yeni eşleşme` }, String(fresh)))));
-    const parts = tab === "Keşfet" ? discover() : tab === "Listemiz" ? list() : clubView();
+    const parts = tab === "20 bin kulübü" ? clubView() : !loaded ? retryView() : tab === "Keşfet" ? discover() : list();
     view.className = tab === "Keşfet" ? "discover" : "reading";
     view.replaceChildren(...parts.filter((p): p is Node | string => !!p));
   }

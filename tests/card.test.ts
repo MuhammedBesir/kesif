@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fallbackCard, writeCard, writeWeek } from "../bot/card";
+import Anthropic from "@anthropic-ai/sdk";
+import { CardError, fallbackCard, writeCard, writeWeek } from "../bot/card";
 import { repo, TODAY } from "./helpers";
 
 const out = { title: "Işığı açar", why: "Kolay.", topic: "Masaüstü", platform: "Linux", setupLevel: "Kolay", setupNote: "Tek komut.", caution: "Yeni.", unsuitable: false };
@@ -15,6 +16,12 @@ describe("writeCard", () => {
   });
   it.each(["refusal", "max_tokens", "schema_enforcement_failed"])("%s hata sayılır", async (stop) => {
     await expect(writeCard(ai(out, stop), repo(), "x", TODAY)).rejects.toThrow(stop);
+  });
+  it("gerçek SDK'nın yarım kalan cevabı kart hatasıdır, hesap hatası değildir", async () => {
+    const real = (status: number, body: unknown) => new Anthropic({ apiKey: "x", maxRetries: 0, fetch: async () => Response.json(body, { status }) }).messages;
+    const cut = { id: "m", type: "message", role: "assistant", model: "m", stop_reason: "max_tokens", content: [{ type: "text", text: '{"title": "yar' }], usage: { input_tokens: 1, output_tokens: 1 } };
+    await expect(writeCard(real(200, cut) as any, repo(), "x", TODAY)).rejects.toBeInstanceOf(CardError);
+    await expect(writeCard(real(400, { type: "error", error: { type: "invalid_request_error", message: "credit" } }) as any, repo(), "x", TODAY)).rejects.not.toBeInstanceOf(CardError);
   });
   it("README yoksa bunu söyler ve yine yazar", async () => {
     for (const readme of [null, "  "]) {

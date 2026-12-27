@@ -77,9 +77,15 @@ async function writeCards(deps: Deps, data: Data): Promise<Map<number, Buffer>> 
     delete state.attempts[id];
   };
   await pool(state.queue.slice(0, deps.maxCards), 3, async (queued) => {
-    const repo = await gh.repo(queued.id);
+    let repo: Repo | null;
+    let readme: string | null = null;
+    try {
+      repo = await gh.repo(queued.id);
+      if (repo) readme = await gh.readme(repo.name);
+    } catch (error) {
+      return log(`${queued.name} alınamadı, kuyrukta kalıyor: ${error}`);
+    }
     if (!repo) return finish(queued.id);
-    const readme = await gh.readme(repo.name);
     let card: Card | "hidden";
     try {
       card = await writeCard(ai, repo, readme, today);
@@ -106,16 +112,20 @@ async function writeCards(deps: Deps, data: Data): Promise<Map<number, Buffer>> 
   return images;
 }
 
-async function refresh({ gh, today }: Deps, data: Data, repos: Repo[]): Promise<void> {
+async function refresh({ gh, today, log }: Deps, data: Data, repos: Repo[]): Promise<void> {
   const current = new Map(repos.map((r) => [r.id, r]));
   const recent = data.cards.filter((c) => daysBetween(c.addedAt, today) <= config.refreshDays);
   await pool(recent, 8, async (card) => {
-    const repo = current.get(card.id) ?? await gh.repo(card.id);
-    if (!repo) return;
-    card.stars = repo.stars;
-    card.name = repo.name;
-    const days = await gh.history(repo.name, 1, today);
-    card.days = days.filter((d) => d.date >= card.createdAt).slice(-30);
+    try {
+      const repo = current.get(card.id) ?? await gh.repo(card.id);
+      if (!repo) return;
+      card.stars = repo.stars;
+      card.name = repo.name;
+      const days = (await gh.history(repo.name, 1, today)).filter((d) => d.date >= card.createdAt);
+      if (days.length) card.days = days.slice(-30);
+    } catch (error) {
+      log(`${card.name} yenilenemedi: ${error}`);
+    }
   });
 }
 

@@ -1,3 +1,4 @@
+import { AnthropicError, APIError } from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { config } from "./config";
@@ -18,7 +19,7 @@ const CardSchema = z.object({
   setupLevel: z.enum(SETUP_LEVELS),
   setupNote: z.string().describe("Kurulumun neden kolay ya da zor olduğu, tek cümle."),
   caution: z.string().describe("Kullanmadan önce bilinmesi gereken en önemli şey, tek cümle."),
-  unsuitable: z.boolean().describe("Yetişkin içerik ya da çalışan bir şey sunmayan salt reklam ise true."),
+  unsuitable: z.boolean().describe("Yetişkin içerik, oyun hilesi, kırılmış (crack) yazılım, zararlı yazılım izlenimi ya da çalışan bir şey sunmayan salt reklam ise true."),
 });
 const WeekSchema = z.object({ summary: z.string() });
 
@@ -39,6 +40,9 @@ async function ask(ai: AI, schema: z.ZodType, system: string, content: string): 
     model: config.model, max_tokens: 16_000, system,
     messages: [{ role: "user", content }],
     output_config: { effort: "medium", format: zodOutputFormat(schema) },
+  }).catch((e: unknown) => {
+    // SDK yarım ya da şemaya uymayan cevapta kendi hatasını verir; hesap ve bağlantı hataları APIError'dır.
+    throw e instanceof AnthropicError && !(e instanceof APIError) ? new CardError(e.message) : e;
   });
   if (res.stop_reason !== "end_turn" || !res.parsed_output) throw new CardError(`Kart yazılamadı: ${res.stop_reason}`);
   return res.parsed_output;

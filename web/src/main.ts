@@ -1,7 +1,11 @@
 import { toDate } from "../../bot/dates";
 import { mount, type PageData } from "./app";
+import { takeInvite } from "./logic";
 import { createStore, GuestStore, MemoryStore, type Store } from "./store";
 import "./style.css";
+
+// Açık sekmeye davet bağlantısı yapıştırılırsa yalnızca # kısmı değişir, sayfa yenilenmez.
+addEventListener("hashchange", () => { if (takeInvite(location.hash)) location.reload(); });
 
 const root = document.getElementById("app")!;
 async function json<T>(name: string): Promise<T> {
@@ -20,7 +24,7 @@ async function open(): Promise<Store> {
     return await createStore(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_KEY);
   } catch (e) {
     console.error(e);
-    return new GuestStore("unavailable"); // liste açılamasa da kartlar gezilebilsin
+    return new GuestStore("unreachable"); // liste açılamasa da kartlar gezilebilsin
   }
 }
 

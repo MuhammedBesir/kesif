@@ -44,6 +44,36 @@ describe("Keşfet", () => {
     await click("Kaydet");
     expect(root.querySelector("dialog[open]")!.textContent).toMatch(/Eşleşme!.*Proje 1.*can/s);
   });
+  it("sayfa açıldıktan sonra arkadaşı kaydettiyse de eşleşmeyi görür", async () => {
+    const store = new MemoryStore(ada, [ada, can]);
+    await start(store);
+    store.swipes.push({ userId: "b", repoId: 1, saved: true });
+    await click("Kaydet");
+    expect(root.querySelector("dialog[open]")!.textContent).toContain("Proje 1");
+  });
+  it("liste yüklenemediyse kaydırtmaz, yeniden denetir", async () => {
+    const store = new MemoryStore(ada, [ada], [{ userId: "a", repoId: 1, saved: true }]);
+    const load = vi.spyOn(store, "load").mockRejectedValueOnce(new Error("ağ"));
+    await start(store);
+    expect(root.querySelector(".card")).toBeNull();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" })); await settle();
+    expect(store.swipes).toEqual([{ userId: "a", repoId: 1, saved: true }]);
+    await click("Yeniden dene");
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(title()).toBe("Proje 2");
+  });
+  it("yavaş gelen eski liste yeni kaydırmayı silmez", async () => {
+    const store = new MemoryStore(ada, [ada]);
+    await start(store);
+    let release!: () => void;
+    const old = await store.load();
+    vi.spyOn(store, "load").mockImplementationOnce(() => new Promise((r) => { release = () => r(old); }));
+    button("Listemiz").click();
+    await click("Kaydet");
+    release(); await settle();
+    await click("Keşfet");
+    expect(title()).toBe("Proje 2");
+  });
   it("kaydedilemezse kart geri gelir ve söyler", async () => {
     const store = new MemoryStore(ada, [ada]);
     vi.spyOn(store, "swipe").mockRejectedValue(new Error("ağ"));
@@ -87,6 +117,12 @@ describe("üye olmayan", () => {
     expect(root.querySelector("[role=status]")!.textContent).toContain("GitHub ile giriş");
     await click("Geç");
     expect(title()).toBe("Proje 2");
+    await click("Listemiz"); await click("Keşfet");
+    expect(title()).toBe("Proje 2");
+  });
+  it("sunucuya ulaşılamıyorsa kurulmadı demez", async () => {
+    await start(new GuestStore("unreachable")); await click("Kaydet");
+    expect(root.querySelector("[role=status]")!.textContent).toContain("ulaşılamıyor");
   });
   it("davetsiz hesaba davet gerektiğini söyler", async () => {
     await start(new GuestStore("noInvite"));
@@ -120,6 +156,11 @@ describe("Listemiz", () => {
     expect(root.querySelector(".badge")!.textContent).toBe("1");
     root.querySelector<HTMLButtonElement>("nav button:nth-child(2)")!.click(); await settle();
     expect(root.querySelector(".badge")).toBeNull();
+  });
+  it("gruptan çıkarılanın kaydı eşleşme sayılmaz", async () => {
+    await start(new MemoryStore(ada, [ada], [{ userId: "a", repoId: 1, saved: true }, { userId: "b", repoId: 1, saved: true }]));
+    await click("Listemiz");
+    expect(root.querySelector("select")).toBeNull();
   });
   it("üye olmayana listeyi değil giriş notunu gösterir", async () => {
     await start(new GuestStore("signedOut")); await click("Listemiz");

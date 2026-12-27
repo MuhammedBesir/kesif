@@ -32,9 +32,18 @@ Settings, Pages, Source: **GitHub Actions**. Sonra Settings, Secrets and variabl
 | Secret | `SUPABASE_SECRET_KEY` | Secret anahtar |
 | Secret | `ANTHROPIC_API_KEY` | [Claude Console](https://platform.claude.com) anahtarı |
 
-Actions sekmesinden **Günlük keşif** akışını elle bir kez çalıştır.
+### 4. İlk doldurma
 
-### 4. Arkadaşlarını davet et
+İlk tarama GitHub'ın Actions için verdiği saatlik sınırı aşar, bu yüzden bir kez bilgisayarında çalıştırılır (yaklaşık 6 dakika, yapay zekâ kullanmaz):
+
+```sh
+GITHUB_TOKEN=$(gh auth token) MAX_CARDS=0 HISTORY_LIMIT=2500 npm run bot
+git add data web/public && git commit -m "data: ilk doldurma" && git push
+```
+
+Sonra Actions sekmesinden **Günlük keşif** akışını elle çalıştır. Kuyrukta bekleyenlerden günde en fazla 15 kart yazılır.
+
+### 5. Arkadaşlarını davet et
 
 SQL Editor'da `select code from private.invite;` çalıştır. Bağlantı: `https://SAYFA-ADRESI/#davet=KOD`
 
@@ -55,5 +64,3 @@ npm test
 npm run dev                                            # yerel sayfa
 GITHUB_TOKEN=$(gh auth token) MAX_CARDS=0 npm run bot  # kart yazmadan tara
 ```
-
-İlk doldurma çok istek yapar: bilgisayarında `HISTORY_LIMIT=2500` ekleyerek bir kez çalıştırıp sonucu depoya ekle.

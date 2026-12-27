@@ -37,7 +37,7 @@ header p { font-size: 15px; color: var(--muted); margin-top: 4px; }
 .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .cover b { font-size: clamp(28px, 11vw, 52px); letter-spacing: -.04em; line-height: 1.1; padding: 0 16px; text-align: center; overflow-wrap: anywhere; }
 .open .cover { flex-basis: 90px; }
-.body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 14px 18px 22px; }
+.body { touch-action: pan-y; flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 14px 18px 22px; }
 .body > * { flex-shrink: 0; }
 .open .body { user-select: text; -webkit-user-select: text; }
 .name { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }

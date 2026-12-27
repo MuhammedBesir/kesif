@@ -19,7 +19,7 @@ export class GitHub {
     private sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
   ) {}
 
-  /** 404'te null döner. Geçici hataları ve bozuk cevapları 4 kez dener. */
+  /** Silinmiş, yasal nedenle kapatılmış ya da engellenmiş projede null döner. Geçici hataları ve bozuk cevapları 4 kez dener. */
   private async get<T>(path: string, read: (res: Response) => Promise<T>, accept = "application/vnd.github+json"): Promise<T | null> {
     const kind = path.startsWith("/search/") ? "search" : "core";
     for (let attempt = 1; ; attempt++) {
@@ -35,9 +35,10 @@ export class GitHub {
           signal: AbortSignal.timeout(30_000),
           headers: { authorization: `Bearer ${this.token}`, accept, "user-agent": "kesif-bot" },
         });
-        if (res.status === 404) return null;
+        if (res.status === 404 || res.status === 451) return null;
         if (res.ok) return await read(res);
         reason = String(res.status);
+        if (res.status === 403 && /access blocked/i.test(await res.text())) return null;
         wait = Number(res.headers.get("retry-after")) * 1000;
         temporary = res.status >= 500 || res.status === 429 || (res.status === 403 && wait > 0);
       } catch (e) {

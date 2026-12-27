@@ -35,7 +35,7 @@ jobs:
     permissions: { contents: read, pages: write, id-token: write }
     uses: ./.github/workflows/deploy.yml
   heartbeat:
-    needs: bot
+    # Bot hata verse de çalışsın: Supabase bir hafta sessiz kalırsa projeyi duraklatıyor.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

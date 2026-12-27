@@ -64,6 +64,17 @@ describe("kartlar", () => {
     ai.parse.mockRejectedValue(new Error("bakiye yok"));
     await expect(runDaily(deps, filled())).rejects.toThrow("bakiye yok");
   });
+  it("tek projenin geçici hatası diğerlerini ve eski kartları durdurmaz", async () => {
+    const { deps, gh } = setup([hot(1), hot(2)]);
+    const a = (await runDaily(deps, filled())).data;
+    gh.history.mockRejectedValue(new Error("502"));
+    gh.search.mockImplementation(async (q: string) => (q.startsWith("stars:>=1000") ? [hot(1, { stars: 7000 }), hot(3), hot(4)] : []));
+    gh.repo.mockImplementation(async (id) => { if (id === 3) throw new Error("502"); return hot(id); });
+    const b = (await runDaily(deps, a)).data;
+    expect(b.cards.map((c) => c.id).sort()).toEqual([1, 2, 4]);
+    expect(b.cards.find((c) => c.id === 1)).toMatchObject({ stars: 7000, days: [{ date: TODAY, count: 5 }] });
+    expect([b.state.queue.map((r) => r.id), b.state.attempts]).toEqual([[3], {}]);
+  });
   it("uygunsuz projeyi gizler ve bir daha sormaz", async () => {
     const { deps, ai } = setup([hot(1)]);
     ai.parse.mockResolvedValue({ stop_reason: "end_turn", parsed_output: { ...good, unsuitable: true } });

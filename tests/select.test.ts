@@ -52,6 +52,12 @@ describe("copycats", () => {
   it("araya giren farklı yıldızlı proje diziyi gizlemez", () => {
     expect([...copycats(set([438, 439, 441, 5000]))]).toEqual([1, 2, 3]);
   });
+  it("aynı gün açılmış, neredeyse aynı yıldızlı kalabalığı adları farklı olsa da yakalar", () => {
+    const crowd = (n: number, stars: number) => Array.from({ length: n }, (_, i) => repo({ id: i + 1, name: `h${i}/ad${i}`, stars: stars + (i % 4), createdAt: daysAgo(5) }));
+    expect(copycats(crowd(8, 434)).size).toBe(8);
+    expect(copycats(crowd(7, 434)).size).toBe(0);
+    expect(copycats(crowd(8, 2500)).size).toBe(0);
+  });
   it("iki projeyi, farklı yıldızları ve tek sahibi bırakır", () => {
     expect(copycats(set([438, 439])).size).toBe(0);
     expect(copycats(set([400, 900, 5000])).size).toBe(0);
@@ -63,6 +69,7 @@ it("isAdult kelimeyi bütün olarak arar", () => {
   expect(isAdult(repo({ name: "x/Hentai-Park" }))).toBe(true);
   expect(isAdult(repo({ description: "跨平台成人内容聚合" }))).toBe(true);
   expect(isAdult(repo({ description: "Tool {nsfw}" }))).toBe(true);
+  expect(isAdult(repo({ description: "Generator for adults (18+). Design" }))).toBe(true);
   expect(isAdult(repo({ description: "ansfwer axxxb çxxxç" }))).toBe(false);
   expect(isAdult(repo({ name: "x/essex-maps", description: "Essex" }))).toBe(false);
 });

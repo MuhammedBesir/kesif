@@ -1,8 +1,8 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { allRows, takeInvite, type Member, type Shared, type Status, type Swipe } from "./logic";
 
-/** unavailable: ortak liste kurulmamış; noInvite: giriş var, üyelik yok */
-export type Access = "member" | "signedOut" | "noInvite" | "unavailable";
+/** unavailable: ortak liste kurulmamış; unreachable: sunucu cevap vermiyor; noInvite: giriş var, üyelik yok */
+export type Access = "member" | "signedOut" | "noInvite" | "unavailable" | "unreachable";
 export interface Store {
   access: Access;
   me: Member | null;

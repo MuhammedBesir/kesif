@@ -60,6 +60,11 @@ describe("istek kuralları", () => {
   it("silinmiş proje null", async () => {
     expect(await make(() => new Response("", { status: 404 })).gh.repo(5)).toBeNull();
   });
+  it("yasal nedenle kapatılmış ya da engellenmiş projeyi yok sayar", async () => {
+    expect(await make(() => new Response("{}", { status: 451 })).gh.history("a/b")).toEqual([]);
+    expect(await make(() => Response.json({ message: "Repository access blocked" }, { status: 403 })).gh.repo(5)).toBeNull();
+    await expect(make(() => Response.json({ message: "Resource not accessible" }, { status: 403 })).gh.repo(5)).rejects.toThrow("403");
+  });
   it("502 sonrası yeniden dener", async () => {
     let n = 0;
     expect(await make(() => (n++ ? new Response("oku") : new Response("", { status: 502 }))).gh.readme("a/b")).toBe("oku");
