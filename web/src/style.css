@@ -148,11 +148,11 @@ dialog::backdrop { background: rgb(0 0 0 / .6); }
 .hero .logo-icon { width: 76px; height: 76px; border-radius: 18px; }
 .hero > div { min-width: 0; }
 .hero .small { display: inline-block; margin-top: 4px; overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 3px; }
-.gallery { display: flex; gap: 10px; margin: 0 -16px; padding: 2px 16px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 16px; scrollbar-width: none; }
-.gallery button { flex: none; max-width: 88%; height: 210px; border-radius: 10px; overflow: hidden; background: #eee; scroll-snap-align: start; }
-.gallery button:only-child { max-width: 100%; width: 100%; height: auto; max-height: 260px; }
-.gallery img { display: block; height: 100%; width: auto; max-width: 100%; margin: auto; object-fit: contain; }
-.gallery button:only-child img { width: 100%; height: auto; max-height: 260px; }
+.gallery { display: flex; align-items: center; gap: 10px; margin: 0 -16px; padding: 2px 16px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 16px; scrollbar-width: none; }
+.gallery button { flex: none; border-radius: 10px; overflow: hidden; background: #eee; scroll-snap-align: start; }
+.gallery img { display: block; width: auto; height: auto; max-width: min(86vw, 560px); max-height: 230px; }
+.gallery button:only-child { margin: 0 auto; }
+.gallery button:only-child img { max-width: min(calc(100vw - 32px), 664px); max-height: 280px; }
 .zoom { width: 100%; max-width: none; height: 100dvh; max-height: none; padding: 56px 8px 24px; background: rgb(0 0 0 / .92); place-items: center; overflow: auto; }
 .zoom[open] { display: grid; }
 .zoom img { max-width: 100%; max-height: 100%; background: #eee; }
