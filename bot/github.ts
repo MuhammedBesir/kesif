@@ -1,58 +1,62 @@
 import { addDays, daysBetween, toDate } from "./dates";
 import type { Day, Repo } from "./types";
 
-const FIELDS = `databaseId nameWithOwner description stargazerCount createdAt homepageUrl
-  primaryLanguage{name} licenseInfo{spdxId} defaultBranchRef{name} repositoryTopics(first:20){nodes{topic{name}}}`;
-const SEARCH = `query($q:String!,$c:String){search(query:$q,type:REPOSITORY,first:100,after:$c){
-  repositoryCount pageInfo{hasNextPage endCursor} nodes{... on Repository{${FIELDS}}}}}`;
-
-const toRepo = (n: any): Repo => ({
-  id: n.databaseId, name: n.nameWithOwner, description: n.description ?? "", stars: n.stargazerCount,
-  createdAt: n.createdAt.slice(0, 10), language: n.primaryLanguage?.name ?? null,
-  license: n.licenseInfo && n.licenseInfo.spdxId !== "NOASSERTION" ? n.licenseInfo.spdxId : null,
-  topics: n.repositoryTopics.nodes.map((t: any) => t.topic.name),
-  homepage: n.homepageUrl || null, branch: n.defaultBranchRef?.name ?? "main",
+const toRepo = (r: any): Repo => ({
+  id: r.id, name: r.full_name, description: r.description ?? "", stars: r.stargazers_count, createdAt: r.created_at.slice(0, 10),
+  language: r.language ?? null, license: r.license && r.license.spdx_id !== "NOASSERTION" ? r.license.spdx_id : null,
+  topics: r.topics ?? [], homepage: r.homepage || null, branch: r.default_branch,
 });
+const json = (res: Response): Promise<any> => res.json();
+
+/** Sınırlar: genel istekler dakikada 900, aramalar dakikada 30. */
+const GAP = { core: 80, search: 2050 };
 
 export class GitHub {
-  private next = 0;
+  private next = { core: 0, search: 0 };
   constructor(
     private token: string,
     private fetchFn: typeof fetch = fetch,
     private sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
   ) {}
 
-  /** 404 dışındaki kalıcı hatalarda durur, geçici hataları 4 kez dener. */
-  private async request(path: string, init: { method?: string; body?: string; accept?: string } = {}): Promise<Response> {
+  /** 404'te null döner. Geçici hataları ve bozuk cevapları 4 kez dener. */
+  private async get<T>(path: string, read: (res: Response) => Promise<T>, accept = "application/vnd.github+json"): Promise<T | null> {
+    const kind = path.startsWith("/search/") ? "search" : "core";
     for (let attempt = 1; ; attempt++) {
       const now = Date.now();
-      const at = Math.max(now, this.next);
-      this.next = at + 80;
+      const at = Math.max(now, this.next[kind]);
+      this.next[kind] = at + GAP[kind];
       if (at > now) await this.sleep(at - now);
-      let res: Response | null = null;
       let reason: string;
+      let wait = 0;
+      let temporary = true;
       try {
-        res = await this.fetchFn(`https://api.github.com${path}`, {
-          method: init.method, body: init.body, signal: AbortSignal.timeout(20_000),
-          headers: { authorization: `Bearer ${this.token}`, accept: init.accept ?? "application/vnd.github+json", "user-agent": "kesif-bot" },
+        const res = await this.fetchFn(`https://api.github.com${path}`, {
+          signal: AbortSignal.timeout(30_000),
+          headers: { authorization: `Bearer ${this.token}`, accept, "user-agent": "kesif-bot" },
         });
-        if (res.ok || res.status === 404) return res;
+        if (res.status === 404) return null;
+        if (res.ok) return await read(res);
         reason = String(res.status);
+        wait = Number(res.headers.get("retry-after")) * 1000;
+        temporary = res.status >= 500 || res.status === 429 || (res.status === 403 && wait > 0);
       } catch (e) {
         reason = String(e);
       }
-      const wait = Number(res?.headers.get("retry-after")) * 1000;
-      const temporary = !res || res.status >= 500 || res.status === 429 || (res.status === 403 && wait > 0);
       if (!temporary || attempt === 4) throw new Error(`GitHub ${path.split("?")[0]}: ${reason}`);
       await this.sleep(wait || 1000 * 2 ** attempt);
     }
   }
 
-  private async graphql(variables: { q: string; c: string | null }): Promise<any> {
-    const res = await this.request("/graphql", { method: "POST", body: JSON.stringify({ query: SEARCH, variables }) });
-    const body: any = await res.json();
-    if (body.errors?.length) throw new Error(`GitHub araması: ${body.errors[0].message}`);
-    return body.data.search;
+  private async searchPage(q: string, page: number): Promise<{ total: number; repos: Repo[] }> {
+    const params = new URLSearchParams({ q, sort: "stars", per_page: "100", page: String(page) });
+    const found = await this.get(`/search/repositories?${params}`, async (res) => {
+      const body = await json(res);
+      if (body.incomplete_results) throw new Error("arama eksik sonuç döndürdü");
+      return { total: body.total_count as number, repos: body.items.map(toRepo) as Repo[] };
+    });
+    if (!found) throw new Error("GitHub araması bulunamadı");
+    return found;
   }
 
   /** Arama en çok 1000 sonuç verir; daha kalabalık aralıkları açılış tarihine göre böler. */
@@ -60,17 +64,15 @@ export class GitHub {
     const found = new Map<number, Repo>();
     const walk = async (a: string, b: string): Promise<void> => {
       const q = `${query} created:${a}..${b}`;
-      let page = await this.graphql({ q, c: null });
-      if (page.repositoryCount > 1000 && a < b) {
+      const first = await this.searchPage(q, 1);
+      if (first.total > 1000 && a < b) {
         const mid = addDays(a, Math.floor(daysBetween(a, b) / 2));
-        await walk(a, mid);
-        return walk(addDays(mid, 1), b);
+        await Promise.all([walk(a, mid), walk(addDays(mid, 1), b)]);
+        return;
       }
-      for (;;) {
-        for (const n of page.nodes) if (n?.databaseId) found.set(n.databaseId, toRepo(n));
-        if (!page.pageInfo.hasNextPage) return;
-        page = await this.graphql({ q, c: page.pageInfo.endCursor });
-      }
+      const count = Math.min(10, Math.ceil(first.total / 100));
+      const rest = await Promise.all(Array.from({ length: Math.max(0, count - 1) }, (_, i) => this.searchPage(q, i + 2)));
+      for (const r of [first, ...rest].flatMap((p) => p.repos)) found.set(r.id, r);
     };
     await walk(from, to);
     return [...found.values()];
@@ -80,28 +82,18 @@ export class GitHub {
   async history(name: string, pages = 1, today = toDate(Date.now())): Promise<Day[]> {
     const days: Day[] = [];
     for (let page = 1; page <= pages; page++) {
-      const res = await this.request(`/repos/${name}/stargazers/history?page=${page}`);
-      if (res.status === 404) break;
-      const weeks = (await res.json()) as { week: number; days: number[] }[];
+      const weeks: { week: number; days: number[] }[] = (await this.get(`/repos/${name}/stargazers/history?page=${page}`, json)) ?? [];
       for (const w of weeks) w.days.forEach((count, i) => days.push({ date: addDays(toDate(w.week * 1000), i), count }));
       if (weeks.length < 30) break;
     }
     return days.filter((d) => d.date <= today).sort((a, b) => a.date.localeCompare(b.date));
   }
 
-  async readme(name: string): Promise<string | null> {
-    const res = await this.request(`/repos/${name}/readme`, { accept: "application/vnd.github.raw" });
-    return res.status === 404 ? null : res.text();
+  readme(name: string): Promise<string | null> {
+    return this.get(`/repos/${name}/readme`, (res) => res.text(), "application/vnd.github.raw");
   }
 
-  async repo(id: number): Promise<Repo | null> {
-    const res = await this.request(`/repositories/${id}`);
-    if (res.status === 404) return null;
-    const r: any = await res.json();
-    return {
-      id: r.id, name: r.full_name, description: r.description ?? "", stars: r.stargazers_count, createdAt: r.created_at.slice(0, 10),
-      language: r.language ?? null, license: r.license && r.license.spdx_id !== "NOASSERTION" ? r.license.spdx_id : null,
-      topics: r.topics ?? [], homepage: r.homepage || null, branch: r.default_branch,
-    };
+  repo(id: number): Promise<Repo | null> {
+    return this.get(`/repositories/${id}`, async (res) => toRepo(await json(res)));
   }
 }
