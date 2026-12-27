@@ -1,6 +1,6 @@
 // Sayfa ve veriler önce ağdan, olmazsa son kopyadan; adı içeriğine göre değişen dosyalar önce kopyadan.
 // /api ve /p hiç saklanmaz: kişiye özel cevaplar cihazda kalmasın.
-const CACHE = "kesif-2";
+const CACHE = "kesif-3";
 const KEEP = { "/img/": 150, "/assets/": 60 }; // en eskiler silinir; sayfa ve veriler hep durur
 
 /** İlk ziyarette sayfa, sw'den önce yüklenir; internetsiz açılış için gerekenleri baştan alır. */
@@ -12,7 +12,7 @@ async function prepare() {
   const assets = [...html.matchAll(/(?:src|href)="\.?(\/assets\/[^"]+)"/g)].map((m) => m[1]);
   for (const css of assets.filter((a) => a.endsWith(".css"))) {
     const text = await (await fetch(css)).text();
-    assets.push(...[...text.matchAll(/url\(["']?([^"')]*inter-latin(?:-ext)?-wght[^"')]*)/g)].map((m) => new URL(m[1], new URL(css, location.origin)).pathname));
+    assets.push(...[...text.matchAll(/url\(["']?([^"')]*latin(?:-ext)?-wght[^"')]*)/g)].map((m) => new URL(m[1], new URL(css, location.origin)).pathname));
   }
   await cache.addAll([...new Set([...assets, "/data/cards.json", "/data/club.json", "/data/week.json", "/data/meta.json", "/icon.svg", "/manifest.webmanifest"])]);
 }

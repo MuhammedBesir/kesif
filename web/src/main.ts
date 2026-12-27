@@ -1,7 +1,7 @@
 import { toDate } from "../../bot/dates";
 import { mount, type PageData } from "./app";
 import { createStore, GuestStore, MemoryStore, type Store } from "./store";
-import "@fontsource-variable/inter";
+import "@fontsource-variable/figtree";
 import "./style.css";
 
 const root = document.getElementById("app")!;

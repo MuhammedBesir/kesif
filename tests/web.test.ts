@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fallbackCard } from "../bot/card";
 import type { Card } from "../bot/types";
-import { deck, gain7, matches, rank, search, similar, weeks } from "../web/src/logic";
+import { deck, matches, rank, search, similar, weeks } from "../web/src/logic";
 import { daysAgo, repo, TODAY } from "./helpers";
 
 const card = (id: number, over: Partial<Card> = {}): Card => ({ ...fallbackCard(repo({ id, name: `s/p${id}` }), TODAY), ...over });
@@ -51,11 +51,11 @@ it("search Türkçe harfe ve büyüklüğe takılmaz, bütün kelimeleri arar", 
   expect(ids("  ")).toEqual([1, 2]);
 });
 
-it("weeks pazartesiye göre gruplar, boş haftayı da gösterir, yeni önce", () => {
+it("weeks pazartesiye göre gruplar, yeni önce", () => {
   const e = (id: number, date: string) => ({ id, name: "a/b", description: "", language: null, stars: 1, date });
   const w = weeks([e(1, "2026-12-27"), e(2, "2026-12-21"), e(3, "2026-12-20"), e(4, "2026-12-06")]);
   expect(w.map((x) => [x.start, x.end, x.entries.map((y) => y.id)])).toEqual([
-    ["2026-12-21", "2026-12-27", [1, 2]], ["2026-12-14", "2026-12-20", [3]], ["2026-12-07", "2026-12-13", []], ["2026-11-30", "2026-12-06", [4]]]);
+    ["2026-12-21", "2026-12-27", [1, 2]], ["2026-12-14", "2026-12-20", [3]], ["2026-11-30", "2026-12-06", [4]]]);
   expect(weeks([])).toEqual([]);
 });
 
@@ -63,8 +63,4 @@ it("similar önce aynı konudan, kendisi hariç en çok 3 proje verir", () => {
   const cards = [card(1, { topic: "Oyun" }), card(2, { topic: "Veri" }), card(3, { topic: "Oyun", addedAt: daysAgo(3) }), card(4, { topic: "Oyun" }), card(5, { topic: "Oyun", addedAt: daysAgo(9) }), card(6, { topic: "Oyun", addedAt: daysAgo(20) })];
   expect(similar(cards[0]!, cards).map((c) => c.id)).toEqual([4, 3, 5]);
   expect(similar(cards[1]!, cards)).toEqual([]);
-});
-
-it("gain7 son 7 günü toplar", () => {
-  expect(gain7(card(1, { days: [{ date: daysAgo(7), count: 100 }, { date: daysAgo(6), count: 5 }, { date: TODAY, count: 2 }] }), TODAY)).toBe(7);
 });

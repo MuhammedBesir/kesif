@@ -11,14 +11,14 @@ Aşağıdaki kararlar bu belgenin ilgili bölümlerinin yerine geçer:
 
 - **Yayın Vercel'de, veritabanı Neon'da** (kullanıcı). Supabase, GitHub Pages, RLS ve `heartbeat` kalktı. Giriş ve erişim kuralları `server/app.ts` içinde, tablolar `db/schema.sql` içindedir.
 - **Kartlar bilgisayardaki CLIProxy üzerinden yazılır** (kullanıcı). Proxy yalnızca o bilgisayardan erişilebildiği için bot GitHub Actions yerine aynı bilgisayarda çalışır ve sonucu depoya gönderir.
-- **Görünüm Open Design koleksiyonundaki Figma stilidir** (Open Design: kullanıcı, Figma: öneri). Değerler kökteki `DESIGN.md` dosyasındadır. Taslaktaki görünüm geçersizdir, kaydırma davranışı aynıdır.
+- **Görünüm: "sakin koyu"** (kullanıcı, üç taslak arasından C). Değerler kökteki `DESIGN.md` dosyasında (Open Design, Spotify stili). Kurallar: tek vurgu rengi, dört yazı boyutu, grafik ve konu rengi yok, her sayfada aynı üst çubuk ve satır, üç sekme (Keşfet, Listemiz, Arşiv). 20 bin kulübü Arşiv içinde. Telefon açık temadaysa aynı düzenin beyaz hâli görünür.
 - **Davet yok** (kullanıcı). GitHub ile giren herkes üye olur ve ortak listeyi görür. Giriş yapmayan da kaydedebilir; kayıtları kendi cihazında durur, girince ortak listeye taşınır.
 - **Geliştirmeler** (kullanıcı: "geliştirebildiğin kadar geliştir", "tüm sayfaları baştan tasarla"; içerik seçimi öneri):
   - Deste kişiye göre sıralanır: en az 5 kaydırmadan sonra sevilen konular, arkadaşın kaydettikleri ve yeniler öne gelir. Hiçbir kart elenmez.
   - Üyeler projelere not yazar (en çok 500 karakter, kişi başı 300). Herkes yalnızca kendi notunu siler.
   - Arşiv sekmesi bütün kartları arama ve konu süzgeciyle gösterir.
   - Her projenin sayfası (`#proje/<id>`) ve önizlemeli paylaşma adresi (`/p/<id>`) vardır.
-  - Kulüpte, önceden gösterilmiş projelerde "N gün önce göstermiştik" yazar; üstte haftalık grafik bulunur.
+  - Kulüpte, önceden gösterilmiş projelerde "N gün önce göstermiştik" yazar.
   - Telefona kurulabilir ve internetsiz açılır (`web/public/sw.js`).
   - Çıkarılan üye (`members.removed`) yeniden girince geri gelmez.
 - Tarama GraphQL yerine REST aramasıyla yapılır.

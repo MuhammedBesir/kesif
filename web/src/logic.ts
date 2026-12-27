@@ -49,22 +49,21 @@ export function matches(swipes: Swipe[]): Map<number, string[]> {
   return new Map([...savers].filter(([, users]) => users.length >= 2));
 }
 
+export const searchClub = (club: ClubEntry[], query: string) => {
+  const words = plain(query).split(/\s+/).filter(Boolean);
+  return club.filter((c) => { const text = plain(`${c.name} ${c.description} ${c.language ?? ""}`); return words.every((w) => text.includes(w)); });
+};
+
 export type ClubWeek = { start: string; end: string; entries: ClubEntry[] };
-/** Kulüp kayıtları pazartesi başlayan haftalara bölünür; aradaki boş haftalar da listelenir. */
-export function weeks(club: ClubEntry[], today = ""): ClubWeek[] {
-  const monday = (date: string) => addDays(date, -((new Date(date).getUTCDay() + 6) % 7));
-  const dates = club.map((c) => c.date).sort();
-  if (!dates.length) return [];
-  const out: ClubWeek[] = [];
-  const last = today > dates.at(-1)! ? today : dates.at(-1)!;
-  for (let start = monday(last); start >= monday(dates[0]!); start = addDays(start, -7)) {
-    const end = addDays(start, 6);
-    out.push({ start, end, entries: club.filter((c) => c.date >= start && c.date <= end) });
+/** Kulüp kayıtlarını pazartesi başlayan haftalara böler, yeni önce. */
+export function weeks(club: ClubEntry[]): ClubWeek[] {
+  const groups = new Map<string, ClubEntry[]>();
+  for (const c of [...club].sort((a, b) => b.date.localeCompare(a.date))) {
+    const start = addDays(c.date, -((new Date(c.date).getUTCDay() + 6) % 7));
+    groups.set(start, [...(groups.get(start) ?? []), c]);
   }
-  return out;
+  return [...groups].map(([start, entries]) => ({ start, end: addDays(start, 6), entries }));
 }
 
 export const similar = (card: Card, cards: Card[]) =>
   cards.filter((c) => c.id !== card.id && c.topic === card.topic).sort((a, b) => b.addedAt.localeCompare(a.addedAt)).slice(0, 3);
-
-export const gain7 = (card: Card, today: string) => card.days.reduce((sum, d) => (d.date >= addDays(today, -6) ? sum + d.count : sum), 0);

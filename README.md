@@ -36,4 +36,4 @@ npm run dev                                            # yerel sayfa; /?deneme s
 GITHUB_TOKEN=$(gh auth token) MAX_CARDS=0 npm run bot  # kart yazmadan tara
 ```
 
-İlk doldurmada `HISTORY_LIMIT=2500` ekle. Görünüm değerleri `DESIGN.md` dosyasından gelir ([Open Design](https://open-design-md.vercel.app), Figma stili).
+İlk doldurmada `HISTORY_LIMIT=2500` ekle. Görünüm değerleri `DESIGN.md` dosyasından gelir ([Open Design](https://open-design-md.vercel.app), Spotify stili).
