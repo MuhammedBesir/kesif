@@ -8,7 +8,7 @@ GitHub'da hızla yükselen projeleri Türkçe kartlarla gösteren, sağa sola ka
 | Üyeler, kaydırmalar, durumlar (`db/schema.sql`) | Neon |
 | Günlük bot (`bot/`) | Kendi bilgisayarın, her sabah 07:23 |
 
-Kartları herkes görebilir. Ortak liste yalnızca üyelere açıktır; sola kaydırdıklarını yalnızca sen görürsün.
+Kartları herkes görebilir. GitHub ile giren herkes ortak listeye katılır ve kaydedilenleri görür; sola kaydırdıklarını yalnızca sen görürsün. Giriş yapmadan kaydedilenler o cihazda durur.
 
 ## Ayarlar
 
@@ -20,9 +20,7 @@ Bot için `~/.config/kesif/env` (izinleri `600`): `ANTHROPIC_BASE_URL` ve `ANTHR
 
 ## Sık gerekenler
 
-- **Davet bağlantısı:** `https://SAYFA-ADRESI/#davet=KOD`. Kod: `select code from invite;`
-- **Davet kodunu değiştir:** `update invite set code = gen_random_uuid()::text;` Üyeler kalır, eski bağlantı geçersiz olur.
-- **Üye çıkar:** `delete from members where login = 'kullanici';` Kod hâlâ ondaysa önce kodu değiştir.
+- **Üye çıkar:** `delete from members where login = 'kullanici';` Yeniden giriş yaparsa tekrar üye olur.
 - **Botu şimdi çalıştır:** `systemctl --user start kesif`
 - **Botun kaydı:** `journalctl --user -u kesif`
 - **Botu durdur:** `systemctl --user disable --now kesif.timer`

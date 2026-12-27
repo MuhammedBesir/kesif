@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fallbackCard } from "../bot/card";
 import type { Card } from "../bot/types";
-import { deck, matches, takeInvite } from "../web/src/logic";
+import { deck, matches } from "../web/src/logic";
 import { daysAgo, repo, TODAY } from "./helpers";
 
 const card = (id: number, over: Partial<Card> = {}): Card => ({ ...fallbackCard(repo({ id, name: `s/p${id}` }), TODAY), ...over });
@@ -20,10 +20,4 @@ it("matches iki kaydeden ister, geçenleri saymaz", () => {
   const s = (userId: string, repoId: number, saved: boolean) => ({ userId, repoId, saved });
   const m = matches([s("a", 1, true), s("b", 1, true), s("a", 2, true), s("b", 2, false), s("c", 3, true)]);
   expect([...m]).toEqual([[1, ["a", "b"]]]);
-});
-
-it("takeInvite kodu adresten okur", () => {
-  expect(takeInvite("#davet=abc-1")).toBe("abc-1");
-  expect(takeInvite("#davet=")).toBeNull();
-  expect(takeInvite("")).toBeNull();
 });

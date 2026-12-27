@@ -110,7 +110,7 @@ describe("Keşfet", () => {
 });
 
 describe("üye olmayan", () => {
-  it.each(["signedOut", "noInvite", "unavailable", "unreachable"] as const)("%s: uyarı görmeden kaydeder, sayfa yenilenince durur", async (access) => {
+  it.each(["signedOut", "unavailable", "unreachable"] as const)("%s: uyarı görmeden kaydeder, sayfa yenilenince durur", async (access) => {
     await start(new GuestStore(access));
     await click("Kaydet");
     expect(root.querySelector("[role=status]")!.textContent).toBe("");
@@ -137,7 +137,7 @@ describe("üye olmayan", () => {
   });
 });
 
-describe("gruba katılınca", () => {
+describe("giriş yapınca", () => {
   const server = (own: object[], fail = false) => {
     const sent: any[] = [];
     vi.stubGlobal("fetch", async (url: string, init?: any) => {
@@ -147,7 +147,7 @@ describe("gruba katılınca", () => {
     });
     return sent;
   };
-  const local = async () => { const g = new GuestStore("noInvite"); await g.swipe(1, true); await g.swipe(2, false); };
+  const local = async () => { const g = new GuestStore("signedOut"); await g.swipe(1, true); await g.swipe(2, false); };
   it("cihazdaki kayıtları taşır, sunucudakini ezmez, bir kez yapar", async () => {
     await local();
     const sent = server([{ userId: "a", repoId: 2, saved: true }]);
@@ -160,7 +160,7 @@ describe("gruba katılınca", () => {
     server([], true);
     await createStore();
     vi.unstubAllGlobals();
-    expect((await new GuestStore("noInvite").load()).swipes).toHaveLength(2);
+    expect((await new GuestStore("signedOut").load()).swipes).toHaveLength(2);
   });
 });
 

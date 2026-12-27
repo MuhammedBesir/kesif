@@ -1,12 +1,8 @@
 import { toDate } from "../../bot/dates";
 import { mount, type PageData } from "./app";
-import { takeInvite } from "./logic";
 import { createStore, GuestStore, MemoryStore, type Store } from "./store";
 import "@fontsource-variable/inter";
 import "./style.css";
-
-// Açık sekmeye davet bağlantısı yapıştırılırsa yalnızca # kısmı değişir, sayfa yenilenmez.
-addEventListener("hashchange", () => { if (takeInvite(location.hash)) location.reload(); });
 
 const root = document.getElementById("app")!;
 async function json<T>(name: string): Promise<T> {

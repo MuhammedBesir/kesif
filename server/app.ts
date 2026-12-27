@@ -56,13 +56,6 @@ export function createApp({ db, env, fetch: request }: { db: Db; env: Env; fetch
   const { seal, open } = signer(sessionSecret);
 
   const isMember = async (id: number) => (await db("select 1 from members where id = $1", [id])).length > 0;
-  /** Doğru davet koduyla üye yapar. */
-  const join = async (user: Session, code: unknown) => {
-    if (typeof code !== "string" || !code) return false;
-    await db("insert into members (id, login) select $1, $2 where exists (select 1 from invite where code = $3) on conflict (id) do update set login = excluded.login",
-      [user.id, user.login, code]);
-    return isMember(user.id);
-  };
 
   function login(url: URL) {
     const state = randomBytes(24).toString("base64url");
@@ -85,13 +78,13 @@ export function createApp({ db, env, fetch: request }: { db: Db; env: Env; fetch
       headers: { authorization: `Bearer ${token.access_token}`, accept: "application/vnd.github+json", "user-agent": "kesif" },
     })).json();
     if (!isId(user.id) || typeof user.login !== "string") return failed;
-    const session = { id: user.id, login: user.login };
+    const session: Session = { id: user.id, login: user.login };
+    await db("insert into members (id, login) values ($1, $2) on conflict (id) do update set login = excluded.login", [session.id, session.login]);
     return redirect("/", [clear, cookie(SESSION, seal("oturum", session, DAYS_60), DAYS_60)]);
   }
 
   async function state(session: Session | null) {
-    if (!session) return reply({ access: "signedOut", ...empty });
-    if (!(await isMember(session.id))) return reply({ access: "noInvite", ...empty });
+    if (!session || !(await isMember(session.id))) return reply({ access: "signedOut", ...empty });
     const [members, swipes, status] = await Promise.all([
       db(`select id::text as "userId", login from members order by joined_at, id`),
       db(`select member_id::text as "userId", repo_id::float8 as "repoId", saved from swipes where saved or member_id = $1 order by at`, [session.id]),
@@ -104,7 +97,6 @@ export function createApp({ db, env, fetch: request }: { db: Db; env: Env; fetch
   }
 
   async function write(route: string, session: Session, body: any) {
-    if (route === "join") return (await join(session, body?.code)) ? reply({ ok: true }) : no(403, "Davet kodu geçersiz.");
     if (!(await isMember(session.id))) return no(403, "Üye değilsin.");
     if (!isId(body?.repoId)) return no(400, "Proje geçersiz.");
     if (route === "swipe") {
@@ -131,7 +123,7 @@ export function createApp({ db, env, fetch: request }: { db: Db; env: Env; fetch
         if (route === "callback") return await callback(req, url);
         if (route === "state") return await state(session);
       }
-      if (req.method === "POST" && ["join", "swipe", "undo", "status", "logout"].includes(route)) {
+      if (req.method === "POST" && ["swipe", "undo", "status", "logout"].includes(route)) {
         if (req.headers.get("origin") !== url.origin) return no(403, "İstek başka siteden geldi.");
         if (route === "logout") return reply({ ok: true }, 200, [cookie(SESSION, "", 0)]);
         if (!session) return no(403, "Giriş gerekiyor.");

@@ -20,5 +20,3 @@ export function matches(swipes: Swipe[]): Map<number, string[]> {
   for (const s of swipes) if (s.saved) savers.set(s.repoId, [...(savers.get(s.repoId) ?? []), s.userId]);
   return new Map([...savers].filter(([, users]) => users.length >= 2));
 }
-
-export const takeInvite = (hash: string) => new URLSearchParams(hash.replace(/^#/, "")).get("davet") || null;

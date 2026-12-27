@@ -72,14 +72,13 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
   }
   function accessNote() {
     if (store.access === "signedOut") return "Kaydettiklerin bu cihazda duruyor. Arkadaşlarınla ortak liste için GitHub ile gir.";
-    if (store.access === "noInvite") return "Kaydettiklerin bu cihazda duruyor. Ortak listeye katılmak için arkadaşının gönderdiği davet bağlantısını bu tarayıcıda aç.";
     if (store.access === "unreachable") return "Ortak listeye şu an ulaşılamıyor. Kaydettiklerin bu cihazda duruyor.";
     return "Kaydettiklerin bu cihazda duruyor. Ortak liste henüz kurulmadı.";
   }
 
   function account() {
     if (store.access === "signedOut") return signIn();
-    if (store.access !== "member" && store.access !== "noInvite") return null;
+    if (store.access !== "member") return null;
     return h("button", { class: "pill", onclick: () => store.signOut().then(() => location.reload(), () => say("Çıkış yapılamadı. Yeniden dene.")) }, "Çıkış yap");
   }
 

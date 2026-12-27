@@ -12,7 +12,7 @@ Aşağıdaki kararlar bu belgenin ilgili bölümlerinin yerine geçer:
 - **Yayın Vercel'de, veritabanı Neon'da** (kullanıcı). Supabase, GitHub Pages, RLS ve `heartbeat` kalktı. Giriş ve erişim kuralları `server/app.ts` içinde, tablolar `db/schema.sql` içindedir.
 - **Kartlar bilgisayardaki CLIProxy üzerinden yazılır** (kullanıcı). Proxy yalnızca o bilgisayardan erişilebildiği için bot GitHub Actions yerine aynı bilgisayarda çalışır ve sonucu depoya gönderir.
 - **Görünüm Open Design koleksiyonundaki Figma stilidir** (Open Design: kullanıcı, Figma: öneri). Değerler kökteki `DESIGN.md` dosyasındadır. Taslaktaki görünüm geçersizdir, kaydırma davranışı aynıdır.
-- **Üye olmayan da kaydedebilir** (kullanıcı: uyarı kalksın). Kayıtları kendi cihazında durur, gruba katılınca ortak listeye taşınır. Ortak listeyi yine yalnızca üyeler görür.
+- **Davet yok** (kullanıcı). GitHub ile giren herkes üye olur ve ortak listeyi görür. Giriş yapmayan da kaydedebilir; kayıtları kendi cihazında durur, girince ortak listeye taşınır.
 - Tarama GraphQL yerine REST aramasıyla yapılır.
 - Oyun hileleri, kırılmış yazılımlar ve aynı gün neredeyse aynı yıldızla açılmış kalabalıklar da gösterilmez.
 

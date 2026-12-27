@@ -17,5 +17,3 @@ create table if not exists project_status (
   changed_by bigint references members on delete set null,
   changed_at timestamptz not null default now()
 );
-create table if not exists invite (id int primary key default 1 check (id = 1), code text not null);
-insert into invite (code) values (gen_random_uuid()::text) on conflict do nothing;

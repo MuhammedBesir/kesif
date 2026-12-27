@@ -1,7 +1,7 @@
-import { takeInvite, type Member, type Shared, type Status, type Swipe } from "./logic";
+import type { Member, Shared, Status, Swipe } from "./logic";
 
-/** unavailable: ortak liste kurulmamış; unreachable: sunucu cevap vermiyor; noInvite: giriş var, üyelik yok */
-export type Access = "member" | "signedOut" | "noInvite" | "unavailable" | "unreachable";
+/** unavailable: ortak liste kurulmamış; unreachable: sunucu cevap vermiyor */
+export type Access = "member" | "signedOut" | "unavailable" | "unreachable";
 export interface Store {
   access: Access;
   me: Member | null;
@@ -12,12 +12,6 @@ export interface Store {
   signIn(): Promise<void>;
   signOut(): Promise<void>;
 }
-
-const INVITE = "kesif-davet";
-const remembered = () => { try { return localStorage.getItem(INVITE); } catch { return null; } };
-const remember = (code: string | null) => {
-  try { if (code) localStorage.setItem(INVITE, code); else localStorage.removeItem(INVITE); } catch { /* gizli pencere */ }
-};
 
 type Answer = Shared & { access: Access; me: Member | null };
 async function ask(): Promise<Answer> {
@@ -35,7 +29,7 @@ export const GUEST = "ziyaretçi";
 const readLocal = (): Swipe[] => { try { return JSON.parse(localStorage.getItem(LOCAL) ?? "[]"); } catch { return []; } };
 const writeLocal = (swipes: Swipe[]) => { try { localStorage.setItem(LOCAL, JSON.stringify(swipes)); } catch { /* yalnızca bu oturumda kalır */ } };
 
-/** Üye olmayan: kaydırmalar kendi cihazında durur, gruba katılınca taşınır. */
+/** Üye olmayan: kaydırmalar kendi cihazında durur, giriş yapınca taşınır. */
 export class GuestStore implements Store {
   me = null;
   private swipes = readLocal();
@@ -85,22 +79,10 @@ class ApiStore implements Store {
   signOut() { return send("logout"); }
 }
 
-/** Kişinin durumunu öğrenir, bekleyen davet varsa kullanır. */
+/** Kişinin durumunu öğrenir; giriş yaptıysa cihazdaki kayıtlarını ortak listeye taşır. */
 export async function createStore(): Promise<Store> {
-  const invite = takeInvite(location.hash);
-  if (invite) {
-    remember(invite); // GitHub'a gidip dönünce kaybolmasın
-    history.replaceState(null, "", location.pathname + location.search);
-  }
-  let answer = await ask();
-  const code = remembered();
-  if (answer.access === "noInvite" && code) {
-    await send("join", { code }).catch(() => {}); // geçersiz kod: davet notu gösterilir
-    remember(null);
-    answer = await ask();
-  }
+  const answer = await ask();
   if (answer.access !== "member") return new GuestStore(answer.access);
-  remember(null);
   const known = new Set(answer.swipes.filter((s) => s.userId === answer.me!.userId).map((s) => s.repoId));
   const moved = await Promise.allSettled(readLocal().filter((s) => !known.has(s.repoId)).map(({ repoId, saved }) => send("swipe", { repoId, saved })));
   if (moved.every((m) => m.status === "fulfilled")) writeLocal([]);
