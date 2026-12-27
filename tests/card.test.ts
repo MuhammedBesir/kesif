@@ -47,6 +47,10 @@ it("README ya da açıklama kendi sınır etiketini kapatamaz", async () => {
   expect(text.match(/<\/?(readme|proje)/gi)).toEqual(["<proje", "</proje", "<readme", "</readme"]);
 });
 
+it("kod işaretlerini düz yazıya çevirir", async () => {
+  expect(await writeCard(ai({ ...out, setupNote: "`x --try` ile denenir." }), repo(), "x", TODAY)).toMatchObject({ setup: { note: "x --try ile denenir." } });
+});
+
 it("blockchain uyarısı modele bağlı değildir, uzun metin kırpılır", async () => {
   const c = await writeCard(ai({ ...out, caution: "Güvenli.", title: "a".repeat(500) }), repo({ topics: ["defi"] }), "x", TODAY);
   if (c === "hidden") throw new Error("gizlendi");

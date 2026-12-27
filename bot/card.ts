@@ -50,7 +50,10 @@ async function ask(ai: AI, schema: z.ZodType, system: string, content: string): 
 
 /** Yabancı metin, istemdeki sınır etiketlerini açıp kapatamasın. */
 const fence = (text: string) => text.replace(/<(?=\s*\/?\s*(readme|proje))/gi, "‹");
-const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+const clip = (raw: string, max: number) => {
+  const text = raw.replaceAll("`", ""); // kart düz yazıdır
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+};
 const CHAIN_WARNING = "Cüzdan bağlamadan, özel anahtar vermeden ya da para yatırmadan önce ayrıca araştır.";
 
 const base = (repo: Repo, today: string) => ({
