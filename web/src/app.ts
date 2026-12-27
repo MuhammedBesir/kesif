@@ -1,11 +1,11 @@
 import { addDays, daysBetween } from "../../bot/dates";
-import type { Card, ClubEntry, Week } from "../../bot/types";
-import { cardView, dayName, facts, github, h, icon, ICONS, momentDay, number, row, shortName, type Child } from "./dom";
-import { deck, matches, rank, search, searchClub, similar, STATUSES, weeks, type Shared, type Status } from "./logic";
+import type { Card, ClubEntry, Detail, Week } from "../../bot/types";
+import { cardView, dayName, feature, github, h, icon, ICONS, momentDay, number, projectPage, row, shortName, stars, type Child } from "./dom";
+import { deck, gain7, matches, rank, search, searchClub, similar, STATUSES, weeks, type Shared, type Status } from "./logic";
 import { GUEST, type Store } from "./store";
 
 /** updated: botun son çalıştığı gün */
-export type PageData = { cards: Card[]; club: ClubEntry[]; week: Week | null; updated: string | null };
+export type PageData = { cards: Card[]; club: ClubEntry[]; week: Week | null; updated: string | null; detail?: (id: number) => Promise<Detail> };
 const TABS = ["Keşfet", "Listemiz", "Arşiv"] as const;
 const SEEN = "kesif-gorulen-eslesmeler";
 const THRESHOLD = 90;
@@ -23,6 +23,7 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
   let archiveTopic: string | null = null;
   let club = false; // arşivde 20 bin kulübü açık mı
   let drawArchive: (() => void) | null = null;
+  const details = new Map<number, Detail | null>(); // null: yüklenemedi
   const drafts = new Map<number, string>(); // gönderilmemiş notlar, proje kapanınca da durur
   let busy = false;
   let undoable: number[] = [];
@@ -34,7 +35,8 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
   const status = h("div", { role: "status", class: "toast" });
   const dialog = h("dialog", { class: "match", "aria-labelledby": "eslesme" });
   const sheet = h("dialog", { class: "sheet", "aria-labelledby": "proje-adi" });
-  root.replaceChildren(h("header", { class: "bar" }, heading, tools), view, nav, status, sheet, dialog);
+  const zoomed = h("dialog", { class: "zoom", "aria-label": "Görsel", onclick: () => zoomed.close() });
+  root.replaceChildren(h("header", { class: "bar" }, heading, tools), view, nav, status, sheet, zoomed, dialog);
 
   let timer: ReturnType<typeof setTimeout>;
   function say(message: string) {
@@ -283,32 +285,49 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
   function archive(): Child[] {
     const results = h("div");
     const tabs = h("div", { class: "segments", role: "group", "aria-label": "Arşiv" });
-    const month = (date: string) => new Date(date).toLocaleDateString("tr-TR", { month: "long", year: "numeric", timeZone: "UTC" });
     const span = (start: string, end: string) => (start.slice(0, 7) === end.slice(0, 7) ? `${Number(start.slice(8))}-${dayName(end)}` : `${dayName(start)} - ${dayName(end)}`);
-    const group = (title: string, rows: HTMLElement[]) => h("section", {}, h("h3", {}, title), h("ul", {}, ...rows));
     const more = () => h("button", { class: "btn", onclick: () => { shown += 60; draw(); } }, "Daha fazla göster");
     const none = () => h("p", { class: "why" }, "Aradığına uyan proje yok. Daha kısa bir kelime dene.");
 
+    /** Yana kaydırılan büyük görselli kartlar. */
+    const shelf = (title: string, cards: Card[], note: (c: Card) => string) => h("section", {}, h("h2", {}, title),
+      h("div", { class: "shelf", role: "list" }, ...cards.map((c) => feature(c, note(c), () => openProject(c.id)))));
+    const saved = () => { const m = mine(); return (id: number) => (m.get(id) ? h("p", { class: "small saved" }, icon(ICONS.check), "Kaydettin") : null); };
+    const line = (c: Card, mark: (id: number) => HTMLElement | null) => project(c.id, h("p", { class: "small" }, stars(c, today)), mark(c.id));
+
     const projects = (): HTMLElement[] => {
-      const found = search(data.cards, query).filter((c) => !archiveTopic || c.topic === archiveTopic);
-      const page = found.slice(0, shown);
-      const saved = mine();
-      return [...[...new Set(page.map((c) => month(c.addedAt)))].map((m) => group(m, page.filter((c) => month(c.addedAt) === m)
-        .map((c) => project(c.id, saved.get(c.id) && h("p", { class: "small saved" }, icon(ICONS.check), "Kaydettin"))))),
-        ...(found.length ? [] : [none()]), ...(found.length > shown ? [more()] : [])];
+      const own = data.cards.filter((c) => c.deck !== false);
+      const mark = saved();
+      if (query.trim() || archiveTopic) {
+        const found = search(own, query).filter((c) => !archiveTopic || c.topic === archiveTopic);
+        return [h("ul", {}, ...found.slice(0, shown).map((c) => line(c, mark))), ...(found.length ? [] : [none()]), ...(found.length > shown ? [more()] : [])];
+      }
+      if (!own.length) return [h("p", { class: "why" }, "Henüz kart yok.")];
+      const rising = [...own].filter((c) => gain7(c, today) > 0).sort((a, b) => gain7(b, today) - gain7(a, today)).slice(0, 8)
+        .sort((a, b) => Number(!!b.image) - Number(!!a.image)); // görseli olanlar önde
+      const topics = [...new Set(own.map((c) => c.topic))].map((t) => ({ t, cards: search(own.filter((c) => c.topic === t), "") })).sort((a, b) => b.cards.length - a.cards.length);
+      return [...(rising.length > 2 ? [shelf("Bu hafta en hızlılar", rising, (c) => `7 günde +${number(gain7(c, today))} yıldız`)] : []),
+        ...topics.map(({ t, cards }) => h("section", {}, h("h2", {}, t), h("ul", {}, ...cards.slice(0, 4).map((c) => line(c, mark))),
+          cards.length > 4 && h("button", { class: "btn", "data-key": `hepsi-${t}`, onclick: () => { archiveTopic = t; shown = 60; render(); scrollTo?.(0, 0); } }, `${cards.length} projenin hepsi`)))];
     };
     const members = (): HTMLElement[] => {
       /** Kulübe girmeden kaç gün önce kartını gösterdik? */
-      const lead = (c: ClubEntry) => { const card = byId.get(c.id); return card ? daysBetween(card.addedAt, c.date) : 0; };
+      const lead = (c: ClubEntry) => { const card = byId.get(c.id); return card && card.deck !== false ? daysBetween(card.addedAt, c.date) : 0; };
       const last90 = data.club.filter((c) => c.date >= addDays(today, -90));
       const early = last90.filter((c) => lead(c) > 0).length;
-      const found = searchClub(data.club, query);
+      const known = new Set(searchCards(query));
+      const found = query.trim() ? data.club.filter((c) => known.has(c.id) || searchClub([c], query).length) : data.club;
+      const fresh = data.club.map((c) => byId.get(c.id)).filter((c): c is Card => !!c?.image).slice(0, 6);
       return [h("p", { class: "why" }, `Son 90 günde ${last90.length} proje 20 bin yıldızı geçti.${early ? ` Bunlardan ${early} projeyi önceden göstermiştik.` : ""}`),
-        ...weeks(found.slice(0, shown)).map((w) => group(span(w.start, w.end), w.entries.map((c) =>
-          row({ name: c.name, image: byId.get(c.id)?.image ?? null }, c.description || "Açıklama yazılmamış.", byId.has(c.id) ? () => openProject(c.id) : null,
-            h("p", { class: "small" }, `${number(c.stars)} yıldız${lead(c) > 0 ? `, ${lead(c)} gün önce göstermiştik` : ""}`))))),
+        ...(!query.trim() && fresh.length > 2 ? [shelf("Yeni girenler", fresh, (c) => `${number(c.stars)} yıldız`)] : []),
+        ...weeks(found.slice(0, shown)).map((w) => h("section", {}, h("h2", {}, span(w.start, w.end)), h("ul", {}, ...w.entries.map((c) => {
+          const card = byId.get(c.id);
+          return row({ name: c.name, avatar: card?.avatar ?? c.avatar }, card?.title ?? (c.description || "Açıklama yazılmamış."), card ? () => openProject(c.id) : null,
+            h("p", { class: "small" }, [`${number(c.stars)} yıldız`, card?.topic ?? c.language, lead(c) > 0 && `${lead(c)} gün önce göstermiştik`].filter(Boolean).join(", ")));
+        })))),
         ...(found.length ? [] : [none()]), ...(found.length > shown ? [more()] : [])];
     };
+    const searchCards = (q: string) => search(data.cards, q).map((c) => c.id);
     const paint = () => {
       const choice = (label: string, value: boolean) => h("button", { class: "chip", "aria-pressed": String(club === value), onclick: () => { club = value; shown = 60; render(); } }, label);
       tabs.replaceChildren(choice("Projeler", false), choice("20 bin kulübü", true));
@@ -348,8 +367,16 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
   /** Beklerken sayfa kapandıysa ya da başka projeye geçildiyse dokunmaz. */
   const refreshProject = (id: number, message = "") => { if (sheet.open && inAddress() === id) redraw(sheet, () => drawProject(id, message)); };
 
+  async function fetchDetail(id: number) {
+    try { details.set(id, await data.detail!(id)); } catch { details.set(id, null); }
+    refreshProject(id);
+  }
+
   function drawProject(id: number, message = "") {
     const card = byId.get(id)!;
+    if (card.detail && data.detail && !details.get(id)) {
+      if (!sheet.open || !details.has(id)) { details.delete(id); void fetchDetail(id); }
+    }
     const saved = mine().get(id) === true;
     const tell = h("p", { class: "tell", role: "status" }, message);
     const share = async () => {
@@ -378,7 +405,10 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
         h("p", { class: "heading" }, shortName(card.name)),
         h("button", { class: "icon", "aria-label": "Paylaş", onclick: share }, icon(ICONS.share)),
         h("a", { class: "icon", "aria-label": "GitHub'da aç", ...github(card.name) }, icon(ICONS.out))),
-      h("article", {}, ...facts(card, today), store.access === "member" && notesView(id, tell),
+      h("article", { "data-tint": true }, ...(projectPage(card, card.detail ? details.get(id) : null, today, {
+        zoom: (src) => { zoomed.replaceChildren(h("button", { class: "icon", "aria-label": "Görseli kapat" }, icon(ICONS.x)), h("img", { src, alt: "" })); zoomed.showModal(); },
+        copy: async (text) => { try { await navigator.clipboard.writeText(text); tell.textContent = "Komut kopyalandı."; } catch { tell.textContent = "Kopyalanamadı. Komutu basılı tutup seçebilirsin."; } },
+      }).filter((x): x is Node | string => !!x)), store.access === "member" && notesView(id, tell),
         others.length > 0 && h("section", {}, h("h3", {}, "Benzer projeler"), h("ul", {}, ...others.map((c) => project(c.id))))),
       h("div", { class: "dock" }, tell,
         h("button", { class: `btn${saved ? "" : " primary"}`, disabled: !loaded, onclick: toggle }, icon(saved ? ICONS.x : ICONS.plus), saved ? "Listemden çıkar" : "Kaydet")));
@@ -449,11 +479,11 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
       } },
         icon(ICONS[t]), t, t === "Listemiz" && fresh > 0 && h("span", { class: "badge", "aria-label": `${fresh} yeni eşleşme` }, String(fresh)))));
     heading.textContent = tab;
-    const recent = data.cards.filter((c) => daysBetween(c.addedAt, today) <= 30);
+    const recent = data.cards.filter((c) => c.deck !== false && daysBetween(c.addedAt, today) <= 30);
     tools.replaceChildren(...(tab === "Keşfet" && loaded ? [
       h("button", { class: "icon", "aria-label": "Geri al", disabled: !undoable.length, onclick: undo }, icon(ICONS.undo)),
       filter(recent, topic, (t) => { topic = t; render(); })]
-      : tab === "Arşiv" && !club ? [filter(data.cards, archiveTopic, (t) => { archiveTopic = t; shown = 60; render(); })] : []));
+      : tab === "Arşiv" && !club ? [filter(data.cards.filter((c) => c.deck !== false), archiveTopic, (t) => { archiveTopic = t; shown = 60; render(); })] : []));
     if (tab === "Arşiv" && view.className === "archive") return drawArchive?.(); // yazılan arama alanı yerinde kalsın
     const parts = tab === "Arşiv" ? archive() : !loaded ? retryView() : tab === "Keşfet" ? discover() : list();
     view.className = { "Keşfet": "discover", "Listemiz": "list", "Arşiv": "archive" }[tab];

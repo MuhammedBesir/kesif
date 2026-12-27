@@ -43,18 +43,33 @@ async function download(url: string, fetchFn: typeof fetch): Promise<Buffer | nu
   return Buffer.concat(parts);
 }
 
-/** İlk uygun görseli 720 piksellik webp olarak döndürür. */
-export async function fetchImage(urls: string[], fetchFn: typeof fetch = fetch): Promise<Buffer | null> {
-  for (const url of urls.slice(0, 6)) {
+/** README sırasıyla en çok `max` görseli 720 piksellik webp olarak döndürür; küçükleri, bozukları ve yinelenenleri atlar. */
+export async function fetchImages(urls: string[], max: number, fetchFn: typeof fetch = fetch): Promise<Buffer[]> {
+  const found: Buffer[] = [];
+  for (const url of urls.slice(0, 12)) {
+    if (found.length >= max) break;
     try {
       const raw = await download(url, fetchFn);
       if (!raw) continue;
       const img = sharp(raw, { limitInputPixels: 50_000_000 });
-      if (((await img.metadata()).width ?? 0) < 300) continue;
-      return await img.resize({ width: 720, height: 720, fit: "inside", withoutEnlargement: true }).webp({ quality: 65 }).toBuffer();
+      const { width = 0, height = 0 } = await img.metadata();
+      if (width < 300 || height < 80) continue;
+      const small = await img.resize({ width: 720, height: 900, fit: "inside", withoutEnlargement: true }).webp({ quality: 65 }).toBuffer();
+      if (small.length < 3000) continue; // ayırıcı çizgi ya da düz renk
+      if (!found.some((f) => f.equals(small))) found.push(small);
     } catch {
       // bozuk ya da ulaşılamayan görsel: sıradakine geç
     }
   }
-  return null;
+  return found;
+}
+
+/** Proje sahibinin GitHub resmi, 144 piksel. */
+export async function fetchAvatar(name: string, fetchFn: typeof fetch = fetch): Promise<Buffer | null> {
+  try {
+    const raw = await download(`https://github.com/${name.split("/")[0]}.png?size=200`, fetchFn);
+    return raw && await sharp(raw).resize(144, 144).webp({ quality: 75 }).toBuffer();
+  } catch {
+    return null;
+  }
 }

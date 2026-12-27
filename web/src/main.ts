@@ -38,7 +38,7 @@ try {
   const [store, cards, club, week, meta] = await Promise.all([
     open(), json<PageData["cards"]>("cards"), json<PageData["club"]>("club"), json<PageData["week"]>("week"),
     json<{ updated: string }>("meta").catch(() => null)]);
-  await mount(root, store, { cards, club, week, updated: meta?.updated ?? null }, toDate(Date.now()), { notice: failed ? "Giriş tamamlanmadı. Yeniden dene." : undefined });
+  await mount(root, store, { cards, club, week, updated: meta?.updated ?? null, detail: (id) => json(`p/${id}`) }, toDate(Date.now()), { notice: failed ? "Giriş tamamlanmadı. Yeniden dene." : undefined });
 } catch (e) {
   console.error(e);
   root.textContent = "Projeler yüklenemedi. İnternetini kontrol edip sayfayı yenile.";

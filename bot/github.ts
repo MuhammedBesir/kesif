@@ -5,6 +5,7 @@ const toRepo = (r: any): Repo => ({
   id: r.id, name: r.full_name, description: r.description ?? "", stars: r.stargazers_count, createdAt: r.created_at.slice(0, 10),
   language: r.language ?? null, license: r.license && r.license.spdx_id !== "NOASSERTION" ? r.license.spdx_id : null,
   topics: r.topics ?? [], homepage: r.homepage || null, branch: r.default_branch,
+  forks: r.forks_count ?? 0, issues: r.open_issues_count ?? 0, pushedAt: (r.pushed_at ?? r.created_at).slice(0, 10),
 });
 const json = (res: Response): Promise<any> => res.json();
 

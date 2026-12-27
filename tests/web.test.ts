@@ -51,6 +51,10 @@ it("search Türkçe harfe ve büyüklüğe takılmaz, bütün kelimeleri arar", 
   expect(ids("  ")).toEqual([1, 2]);
 });
 
+it("deck kulüp kartlarını almaz", () => {
+  expect(deck([card(1, { deck: false }), card(2, { deck: true }), card(3)], new Set(), null, TODAY).map((c) => c.id)).toEqual([2, 3]);
+});
+
 it("weeks pazartesiye göre gruplar, yeni önce", () => {
   const e = (id: number, date: string) => ({ id, name: "a/b", description: "", language: null, stars: 1, date });
   const w = weeks([e(1, "2026-12-27"), e(2, "2026-12-21"), e(3, "2026-12-20"), e(4, "2026-12-06")]);

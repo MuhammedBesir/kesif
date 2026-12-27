@@ -21,6 +21,9 @@ Aşağıdaki kararlar bu belgenin ilgili bölümlerinin yerine geçer:
   - Kulüpte, önceden gösterilmiş projelerde "N gün önce göstermiştik" yazar.
   - Telefona kurulabilir ve internetsiz açılır (`web/public/sw.js`).
   - Çıkarılan üye (`members.removed`) yeniden girince geri gelmez.
+- **Ayrıntılı içerik** (kullanıcı: "çok detaylı istiyorum"; biçimi öneri): her proje için nedir, neler yapar, örnek kullanım, artılar, eksiler, kime göre, adımlar, komut ve künye yazılır (`web/public/data/p/<id>.json`, sayfa açılınca yüklenir). README'den en çok 4 görsel ve proje sahibinin logosu saklanır. Komut yalnızca README'de aynen geçiyorsa gösterilir.
+  - 20 bin kulübündeki projelere de sayfa yazılır (`deck: false`, destede çıkmaz). Günlük 15 kart hakkı önce yeni projelere, sonra eksik ayrıntılara, sonra en yeni kulüp projelerine gider.
+  - Arşiv: "Bu hafta en hızlılar" şeridi ve konu bölümleri. Kartın üst tonu projenin görselinden gelir.
 - Tarama GraphQL yerine REST aramasıyla yapılır.
 - Oyun hileleri, kırılmış yazılımlar ve aynı gün neredeyse aynı yıldızla açılmış kalabalıklar da gösterilmez.
 

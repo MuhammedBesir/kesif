@@ -3,7 +3,7 @@ import { GitHub } from "../bot/github";
 
 const item = (id: number) => ({
   id, full_name: `a/${id}`, description: null, stargazers_count: 1000, created_at: "2026-12-01T10:00:00Z", homepage: "",
-  language: "Go", license: { spdx_id: "NOASSERTION" }, default_branch: "dev", topics: ["cli"],
+  language: "Go", license: { spdx_id: "NOASSERTION" }, default_branch: "dev", topics: ["cli"], forks_count: 7, open_issues_count: 3, pushed_at: "2026-12-20T10:00:00Z",
 });
 const page = (total: number, items: unknown[], incomplete = false) => Response.json({ total_count: total, incomplete_results: incomplete, items });
 const ids = (from: number, n: number) => Array.from({ length: n }, (_, i) => item(from + i));
@@ -24,7 +24,7 @@ describe("search", () => {
     const r = await gh.search("stars:>=1000", "2026-12-01", "2026-12-04");
     expect(r.map((x) => x.id).sort()).toEqual([1, 2, 3]);
     expect(r[0]).toEqual({ id: 1, name: "a/1", description: "", stars: 1000, createdAt: "2026-12-01", language: "Go",
-      license: null, topics: ["cli"], homepage: null, branch: "dev" });
+      license: null, topics: ["cli"], homepage: null, branch: "dev", forks: 7, issues: 3, pushedAt: "2026-12-20" });
   });
   it("bütün sayfaları alır", async () => {
     const { gh, fetchFn } = make((u) => { const n = Number(param(u, "page")); return page(250, ids(n * 100, n === 3 ? 50 : 100)); });

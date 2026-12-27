@@ -20,6 +20,7 @@ export const config = {
   refreshDays: 30,
   maxCards: 15,
   maxAttempts: 3,
+  maxImages: 4,
   maxHistory: 600,
   readmeChars: 40_000,
   model: "claude-opus-5-6",

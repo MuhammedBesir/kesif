@@ -278,6 +278,33 @@ describe("proje sayfası", () => {
   });
 });
 
+describe("ayrıntılı proje sayfası", () => {
+  const detail = { id: 1, what: "Uzun uzun anlatım.", features: ["Hızlı açılır"], audience: "Meraklılar", example: "Sabah denersin.", steps: ["İndir", "Aç"], command: "npm i lamba",
+    pros: ["Bedava"], cons: ["Yeni"], images: ["img/1.webp", "https://izle.example/x.png"], stats: { forks: 12, issues: 3, pushedAt: TODAY }, writtenAt: TODAY };
+  const open = async (load: () => Promise<any>) => {
+    await mount(root, new MemoryStore(ada, [ada]), { cards: [card(1, { detail: true, homepage: "javascript:alert(1)" })], club, week: null, updated: TODAY, detail: load }, TODAY, { animate: false });
+    await openTop();
+  };
+  it("bütün bölümleri gösterir, yabancı görsel ve adres koymaz", async () => {
+    await open(async () => detail);
+    for (const t of ["Uzun uzun anlatım.", "Hızlı açılır", "Meraklılar", "Sabah denersin.", "İndir", "npm i lamba", "Bedava", "Yeni"]) expect(sheet()!.textContent).toContain(t);
+    expect(sheet()!.querySelectorAll(".gallery img")).toHaveLength(1);
+    expect([...sheet()!.querySelectorAll("a")].every((a) => a.href.startsWith("https://github.com/"))).toBe(true);
+  });
+  it("komutu kopyalar", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    await open(async () => detail); await click("Komutu kopyala");
+    expect(writeText).toHaveBeenCalledWith("npm i lamba");
+    vi.unstubAllGlobals();
+  });
+  it("ayrıntı gelmezse temel bilgilerle açık kalır", async () => {
+    await open(async () => { throw new Error("ağ"); });
+    expect(sheet()!.textContent).toContain("Ayrıntılar yüklenemedi");
+    expect(sheet()!.textContent).toContain("Kurulum");
+  });
+});
+
 describe("arşiv", () => {
   it("eski kartları da listeler, yazdıkça süzer, yazma alanını bozmaz", async () => {
     await start(new MemoryStore(ada, [ada]), [card(1, { title: "Işık" }), card(2, { title: "Çizim", topic: "Oyun", addedAt: daysAgo(200) })]);
@@ -297,6 +324,24 @@ describe("arşiv", () => {
     expect(root.querySelector("input[type=search]")).toBe(input);
     await click("Keşfet");
   });
+});
+
+it("kulüpteki kart destede ve proje arşivinde çıkmaz, kulüpte bizim sayfamızı açar", async () => {
+  await start(new MemoryStore(ada, [ada]), [card(1), card(9, { deck: false, title: "Büyük proje" })]);
+  await click("Geç");
+  expect(title()).toBeUndefined();
+  await click("Arşiv");
+  expect(text()).not.toContain("Büyük proje");
+  await click("20 bin kulübü"); await openRow("Büyük proje");
+  expect(sheet()!.textContent).toContain("Büyük proje");
+});
+
+it("konu başına 4 proje gösterir, gerisini isteyince açar", async () => {
+  await start(new MemoryStore(ada, [ada]), [1, 2, 3, 4, 5, 6].map((id) => card(id)));
+  await click("Arşiv");
+  expect(root.querySelectorAll("main li")).toHaveLength(4);
+  await click("6 projenin hepsi");
+  expect(root.querySelectorAll("main li")).toHaveLength(6);
 });
 
 it("kulüpte erken yakalananı söyler", async () => {

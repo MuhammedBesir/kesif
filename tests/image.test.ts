@@ -1,10 +1,10 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { fetchImage, imageUrls } from "../bot/image";
+import { fetchImages, imageUrls } from "../bot/image";
 import { repo } from "./helpers";
 
 const RAW = "https://raw.githubusercontent.com/ada/lamba/main/";
-const png = (w: number) => sharp({ create: { width: w, height: 100, channels: 3, background: "red" } }).png().toBuffer();
+const png = (w: number, plain = false) => sharp({ create: { width: w, height: 100, channels: 3, background: "red", ...(plain ? {} : { noise: { type: "gaussian", mean: 128, sigma: 60 } }) } as any }).png().toBuffer();
 const serve = (m: Record<string, Buffer | string>) => (async (u: any) => (u in m ? new Response(m[u] as any) : new Response("", { status: 404 }))) as typeof fetch;
 
 describe("imageUrls", () => {
@@ -24,13 +24,22 @@ it("kötü niyetli README'de takılmaz", () => {
   expect(performance.now() - start).toBeLessThan(2000);
 });
 
-describe("fetchImage", () => {
+describe("fetchImages", () => {
   it("küçük ve bozuk olanı atlar, büyüğü 720'ye indirir", async () => {
-    const b = await fetchImage(["a", "b", "c"], serve({ a: await png(200), b: "bozuk", c: await png(1000) }));
-    const m = await sharp(b!).metadata();
+    const found = await fetchImages(["a", "b", "c"], 4, serve({ a: await png(200), b: "bozuk", c: await png(1000) }));
+    expect(found).toHaveLength(1);
+    const m = await sharp(found[0]!).metadata();
     expect([m.width, m.format]).toEqual([720, "webp"]);
   });
-  it("uygun görsel yoksa null", async () => {
-    expect(await fetchImage(["yok"], serve({}))).toBeNull();
+  it("düz renkli görseli atlar", async () => {
+    expect(await fetchImages(["a"], 3, serve({ a: await png(900, true) }))).toEqual([]);
+  });
+  it("istenen kadar alır, aynı görseli yinelemez", async () => {
+    const one = await png(800), files = serve({ a: one, b: one, c: await png(900), d: await png(1000), e: await png(1100) });
+    expect(await fetchImages(["a", "b", "c", "d", "e"], 3, files)).toHaveLength(3);
+    expect(await fetchImages(["a", "b"], 3, files)).toHaveLength(1);
+  });
+  it("uygun görsel yoksa boş döner", async () => {
+    expect(await fetchImages(["yok"], 3, serve({}))).toEqual([]);
   });
 });

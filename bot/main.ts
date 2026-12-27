@@ -5,7 +5,7 @@ import type { AI } from "./card";
 import { config } from "./config";
 import { toDate } from "./dates";
 import { GitHub } from "./github";
-import { fetchImage, imageUrls } from "./image";
+import { fetchAvatar, fetchImages, imageUrls } from "./image";
 import { emptyData, runDaily } from "./run";
 
 const root = process.env.OUT_DIR ?? ".";
@@ -33,15 +33,20 @@ const input = {
   state: await read(paths.state, empty.state), cards: await read(paths.cards, empty.cards),
   club: await read(paths.club, empty.club), week: await read(paths.week, empty.week),
 };
-const { data, images } = await runDaily({
+const { data, images, details } = await runDaily({
   gh: new GitHub(token),
   ai: (maxCards > 0 ? new Anthropic().messages : null) as unknown as AI,
-  image: (readme, repo) => fetchImage(imageUrls(readme, repo)),
-  today: toDate(Date.now()), maxCards, maxHistory: number("HISTORY_LIMIT", config.maxHistory), log: console.log,
+  pictures: async (readme, repo) => {
+    const [shots, avatar] = await Promise.all([fetchImages(imageUrls(readme ?? "", repo), config.maxImages), fetchAvatar(repo.name)]);
+    return { shots, avatar };
+  },
+  avatar: (name) => fetchAvatar(name),
+  detailsOnly: process.env.DETAILS_ONLY === "1", today: toDate(Date.now()), maxCards, maxHistory: number("HISTORY_LIMIT", config.maxHistory), log: console.log,
 }, input);
 
-for (const dir of ["data", "web/public/data", "web/public/img"]) await mkdir(join(root, dir), { recursive: true });
-for (const [id, image] of images) await writeFile(join(root, `web/public/img/${id}.webp`), image);
+for (const dir of ["data", "web/public/data/p", "web/public/img"]) await mkdir(join(root, dir), { recursive: true });
+for (const [file, image] of images) await writeFile(join(root, "web/public/img", file), image);
+for (const [id, detail] of details) await writeFile(join(root, `web/public/data/p/${id}.json`), JSON.stringify(detail));
 await writeFile(paths.cards, JSON.stringify(data.cards));
 await writeFile(paths.club, JSON.stringify(data.club));
 await writeFile(paths.week, JSON.stringify(data.week));

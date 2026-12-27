@@ -11,7 +11,7 @@ export type Shared = { members: Member[]; swipes: Swipe[]; status: Record<number
 /** Son 30 günün henüz kaydırılmamış kartları; `order` yoksa yeni önce. */
 export function deck(cards: Card[], swiped: Set<number>, topic: string | null, today: string, order?: Map<number, number>): Card[] {
   return cards
-    .filter((c) => !swiped.has(c.id) && (!topic || c.topic === topic) && daysBetween(c.addedAt, today) <= 30)
+    .filter((c) => c.deck !== false && !swiped.has(c.id) && (!topic || c.topic === topic) && daysBetween(c.addedAt, today) <= 30)
     .sort((a, b) => (order ? (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0) : b.addedAt.localeCompare(a.addedAt)));
 }
 
@@ -67,3 +67,5 @@ export function weeks(club: ClubEntry[]): ClubWeek[] {
 
 export const similar = (card: Card, cards: Card[]) =>
   cards.filter((c) => c.id !== card.id && c.topic === card.topic).sort((a, b) => b.addedAt.localeCompare(a.addedAt)).slice(0, 3);
+
+export const gain7 = (card: Card, today: string) => card.days.reduce((sum, d) => (d.date >= addDays(today, -6) ? sum + d.count : sum), 0);

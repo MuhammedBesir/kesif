@@ -5,7 +5,8 @@ import type { Data, Repo } from "../bot/types";
 import { addDays } from "../bot/dates";
 import { daysAgo, repo, TODAY } from "./helpers";
 
-const good = { title: "Başlık", why: "Neden.", topic: "Veri", platform: "Web", setupLevel: "Kolay", setupNote: "n", caution: "d", unsuitable: false, summary: "Özet." };
+const good = { title: "Başlık", why: "Neden.", topic: "Veri", platform: "Web", setupLevel: "Kolay", setupNote: "n", caution: "d", unsuitable: false, summary: "Özet.",
+  what: "w", features: ["f"], audience: "a", example: "e", steps: ["s"], command: "", pros: ["p"], cons: ["c"] };
 const hot = (id: number, over: Partial<Repo> = {}) => repo({ id, name: `s${id}/p${id}`, createdAt: daysAgo(3), stars: 3000 + id, ...over });
 
 function setup(repos: Repo[], over: Partial<Deps> = {}, club: Repo[] = []) {
@@ -16,7 +17,7 @@ function setup(repos: Repo[], over: Partial<Deps> = {}, club: Repo[] = []) {
     repo: vi.fn(async (id: number): Promise<Repo | null> => repos.find((r) => r.id === id) ?? null),
   };
   const ai = { parse: vi.fn(async (_p: any): Promise<any> => ({ stop_reason: "end_turn", parsed_output: good })) };
-  const deps: Deps = { gh, ai, image: async () => Buffer.from("x"), today: TODAY, maxCards: 15, maxHistory: 600, log: () => {}, ...over };
+  const deps: Deps = { gh, ai, pictures: async () => ({ shots: [Buffer.from("x"), Buffer.from("y")], avatar: Buffer.from("z") }), avatar: async (name) => (name === "b/k9" ? null : Buffer.from("k")), today: TODAY, maxCards: 15, maxHistory: 600, log: () => {}, ...over };
   return { gh, ai, deps };
 }
 const filled = (over: Partial<Data["state"]> = {}): Data => { const d = emptyData(); return { ...d, state: { ...d.state, clubSeen: [], ...over } }; };
@@ -26,7 +27,9 @@ describe("kartlar", () => {
     const { deps, ai } = setup([hot(1), repo({ id: 2, stars: 1200, createdAt: daysAgo(3) })]);
     const a = await runDaily(deps, filled());
     expect(a.data.cards).toMatchObject([{ id: 1, title: "Başlık", image: "img/1.webp", days: [{ date: TODAY, count: 5 }] }]);
-    expect(a.images.has(1)).toBe(true);
+    expect([...a.images.keys()]).toEqual(["1.webp", "1-2.webp", "1-a.webp"]);
+    expect(a.data.cards[0]).toMatchObject({ avatar: "img/1-a.webp", detail: true, deck: true });
+    expect(a.details.get(1)).toMatchObject({ what: "w", images: ["img/1.webp", "img/1-2.webp"] });
     expect(a.data.state.snapshots[TODAY]).toEqual({ 1: 3001, 2: 1200 });
     const calls = ai.parse.mock.calls.length;
     const b = await runDaily({ ...deps, today: addDays(TODAY, 0) }, a.data);
@@ -129,6 +132,64 @@ describe("20 bin kulübü", () => {
     const { data } = await runDaily(deps, emptyData());
     expect(data.club.map((c) => [c.id, c.date])).toEqual([[1, daysAgo(5)]]);
     expect(data.state.clubSeen).toEqual([1, 2]);
+  });
+});
+
+describe("ayrıntı tamamlama", () => {
+  const big = (id: number) => repo({ id, name: `b/k${id}`, stars: 20_100, createdAt: "2020-01-01" });
+  const entry = (id: number, date: string) => ({ id, name: `b/k${id}`, description: "", language: null, stars: 20_100, date });
+  it("yeni kartlardan artan hakla önce eski kartları, sonra en yeni kulüp projelerini yazar", async () => {
+    const { deps, gh } = setup([hot(1)], { maxCards: 3 }, [big(8), big(9)]);
+    gh.repo.mockImplementation(async (id) => (id === 1 ? hot(1) : big(id)));
+    const old = { ...(await runDaily(setup([hot(5)]).deps, filled())).data.cards[0]!, detail: undefined, addedAt: daysAgo(4), title: "Eski" };
+    const input = { ...filled({ seen: [5], clubSeen: [8, 9] }), cards: [old as any], club: [entry(8, daysAgo(9)), entry(9, daysAgo(2))] };
+    const { data, details } = await runDaily(deps, input);
+    expect(data.cards.map((c) => [c.id, c.deck, c.addedAt]).sort()).toEqual([[1, true, TODAY], [5, true, daysAgo(4)], [9, false, TODAY]]);
+    expect(data.cards.find((c) => c.id === 5)!.title).toBe("Başlık");
+    expect(gh.history).toHaveBeenCalled();
+    expect([...details.keys()].sort()).toEqual([1, 5, 9]);
+  });
+  it("kulüpteki her projeye bir kez logo arar", async () => {
+    const { deps } = setup([], { maxCards: 0 }, [big(8), big(9)]);
+    const avatar = vi.fn(deps.avatar);
+    const a = await runDaily({ ...deps, avatar }, { ...filled({ clubSeen: [8, 9] }), club: [entry(8, TODAY), entry(9, TODAY)] });
+    expect(a.data.club.map((c) => c.avatar).sort()).toEqual(["img/8-a.webp", null]);
+    expect(a.images.has("8-a.webp")).toBe(true);
+    await runDaily({ ...deps, avatar }, a.data);
+    expect(avatar).toHaveBeenCalledTimes(2);
+  });
+  it("uygunsuz kulüp projesini listeden çıkarır, geri eklemez", async () => {
+    const { deps, ai, gh } = setup([], {}, [big(8)]);
+    gh.repo.mockResolvedValue(big(8));
+    ai.parse.mockResolvedValue({ stop_reason: "end_turn", parsed_output: { ...good, unsuitable: true } });
+    const a = await runDaily(deps, { ...filled({ clubSeen: [8] }), club: [entry(8, TODAY)] });
+    expect([a.data.club, a.data.cards]).toEqual([[], []]);
+    expect((await runDaily(deps, a.data)).data.club).toEqual([]);
+  });
+  it("detailsOnly tarama yapmaz", async () => {
+    const { deps, gh } = setup([]);
+    gh.repo.mockResolvedValue(big(8));
+    const { data } = await runDaily({ ...deps, detailsOnly: true }, { ...filled({ clubSeen: [8] }), club: [entry(8, TODAY)] });
+    expect(gh.search).not.toHaveBeenCalled();
+    expect(data.cards.map((c) => c.id)).toEqual([8]);
+    expect(data.cards[0]!.days).toEqual([{ date: TODAY, count: 5 }]);
+  });
+  it("yeniden yazarken günlük yıldızları korur", async () => {
+    const { deps, gh } = setup([]);
+    const old = { ...(await runDaily(setup([hot(5)]).deps, filled())).data.cards[0]!, detail: undefined, addedAt: daysAgo(60), days: [{ date: daysAgo(61), count: 9 }] };
+    gh.repo.mockResolvedValue(hot(5));
+    const { data } = await runDaily(deps, { ...filled({ seen: [5] }), cards: [old as any] });
+    expect(data.cards[0]).toMatchObject({ detail: true, days: [{ date: daysAgo(61), count: 9 }] });
+  });
+  it("tamamlanamayan eski kart bozulmaz", async () => {
+    const { deps, ai } = setup([]);
+    const old = { ...(await runDaily(setup([hot(5)]).deps, filled())).data.cards[0]!, detail: undefined, title: "Eski" };
+    ai.parse.mockResolvedValue({ stop_reason: "refusal", parsed_output: null });
+    let data: Data = { ...filled({ seen: [5] }), cards: [old as any] };
+    for (let i = 0; i < 4; i++) data = (await runDaily({ ...deps, gh: { ...deps.gh, repo: async () => hot(5) } }, data)).data;
+    expect(data.cards).toHaveLength(1);
+    expect(data.cards[0]).toMatchObject({ title: "Eski", fallback: false });
+    expect(ai.parse.mock.calls.filter((c) => JSON.stringify(c[0].messages).includes("s5/p5"))).toHaveLength(3);
   });
 });
 
