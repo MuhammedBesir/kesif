@@ -61,6 +61,7 @@ describe("copycats", () => {
 
 it("isAdult kelimeyi bütün olarak arar", () => {
   expect(isAdult(repo({ name: "x/Hentai-Park" }))).toBe(true);
+  expect(isAdult(repo({ description: "跨平台成人内容聚合" }))).toBe(true);
   expect(isAdult(repo({ name: "x/essex-maps", description: "Essex" }))).toBe(false);
 });
 

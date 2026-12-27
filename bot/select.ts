@@ -47,8 +47,11 @@ export function copycats(repos: Repo[]): Set<number> {
   return found;
 }
 
-const adult = new RegExp(`(?<![\\p{L}\\p{N}])(${config.adultWords.join("|")})(?![a-z0-9])`, "iu");
-export const isAdult = (repo: Repo) => adult.test([repo.name, repo.description, ...repo.topics].join(" "));
+const adultWord = new RegExp(`(?<![\p{L}\p{N}])(${config.adultWords.join("|")})(?![\p{L}\p{N}])`, "iu");
+export function isAdult(repo: Repo): boolean {
+  const text = [repo.name, repo.description, ...repo.topics].join(" ");
+  return adultWord.test(text) || config.adultFragments.some((f) => text.includes(f));
+}
 
 export function pruneSnapshots(snaps: Snapshots, today: string): Snapshots {
   const from = addDays(today, -config.snapshotDays);

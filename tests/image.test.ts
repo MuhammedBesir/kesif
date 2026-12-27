@@ -18,6 +18,12 @@ describe("imageUrls", () => {
   });
 });
 
+it("kötü niyetli README'de takılmaz", () => {
+  const start = performance.now();
+  for (const piece of ["![", "<img ", "<img src", "![](", "![]( "]) imageUrls(piece.repeat(200_000), repo());
+  expect(performance.now() - start).toBeLessThan(2000);
+});
+
 describe("fetchImage", () => {
   it("küçük ve bozuk olanı atlar, büyüğü 720'ye indirir", async () => {
     const b = await fetchImage(["a", "b", "c"], serve({ a: await png(200), b: "bozuk", c: await png(1000) }));

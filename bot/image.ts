@@ -7,7 +7,9 @@ const MAX_BYTES = 10_000_000;
 export function imageUrls(readme: string, repo: Repo): string[] {
   const root = `https://raw.githubusercontent.com/${repo.name}/${repo.branch}/`;
   const urls: string[] = [];
-  for (const m of readme.matchAll(/!\[[^\]]*\]\(\s*<?([^\s)>]+)|<img\b[^>]*?\ssrc\s*=\s*["']([^"']+)["']/gi)) {
+  // Tekrarlar sınırlı: kötü niyetli bir README eşleştirmeyi kilitleyemesin.
+  const pattern = /!\[[^\]\n]{0,300}\]\([ \t]{0,5}<?([^\s)>]{1,1000})|<img\b[^>]{0,500}?\ssrc\s{0,5}=\s{0,5}["']([^"']{1,1000})["']/gi;
+  for (const m of readme.slice(0, 100_000).matchAll(pattern)) {
     let url: URL;
     try {
       const src = (m[1] ?? m[2])!;

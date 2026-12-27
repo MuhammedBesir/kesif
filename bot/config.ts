@@ -10,7 +10,9 @@ export const config = {
   club: { stars: 20_000, backfillDays: 90 },
   /** İlk doldurmada bu yıldızın üstündeki eski projelerin geçmişine bakılmaz. */
   clubBackfillMax: 25_000,
-  adultWords: ["hentai", "porn", "porno", "nsfw", "xxx", "成人内容", "色情"],
+  adultWords: ["hentai", "porn", "porno", "nsfw", "xxx"],
+  /** Boşlukla ayrılmayan dillerde kelime sınırı aranmaz. */
+  adultFragments: ["成人内容", "色情"],
   snapshotDays: 14,
   snapshotMaxAge: 10,
   refreshDays: 30,
