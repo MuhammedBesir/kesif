@@ -81,6 +81,19 @@ describe("istek kuralları", () => {
     await gh.readme("a/b");
     expect(sleep).toHaveBeenCalledWith(2000);
   });
+  it("arama sınırı dolunca açılmasını bekler", async () => {
+    let n = 0;
+    const reset = String(Math.ceil(Date.now() / 1000) + 20);
+    const { gh, sleep } = make(() => (n++ ? new Response("oku") : new Response("{}", { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset } })));
+    expect(await gh.readme("a/b")).toBe("oku");
+    const longest = Math.max(...sleep.mock.calls.map((c) => c[0]));
+    expect(longest).toBeGreaterThan(18_000);
+    expect(longest).toBeLessThan(25_000);
+  });
+  it("saatlik sınır dolduysa uzun uzun beklemez, hata verir", async () => {
+    const reset = String(Math.ceil(Date.now() / 1000) + 3000);
+    await expect(make(() => new Response("{}", { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset } })).gh.readme("a/b")).rejects.toThrow("403");
+  });
   it("401'de hemen durur", async () => {
     const { gh, fetchFn } = make(() => new Response("", { status: 401 }));
     await expect(gh.readme("a/b")).rejects.toThrow("401");

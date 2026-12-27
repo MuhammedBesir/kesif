@@ -9,7 +9,9 @@ const toRepo = (r: any): Repo => ({
 const json = (res: Response): Promise<any> => res.json();
 
 /** Sınırlar: genel istekler dakikada 900, aramalar dakikada 30. */
-const GAP = { core: 80, search: 2050 };
+const GAP = { core: 80, search: 2200 };
+/** Sınır dolunca en çok bu kadar beklenir; saatlik sınır için beklemek yerine hata verilir. */
+const MAX_WAIT = 120_000;
 
 export class GitHub {
   private next = { core: 0, search: 0 };
@@ -40,6 +42,10 @@ export class GitHub {
         reason = String(res.status);
         if (res.status === 403 && /access blocked/i.test(await res.text())) return null;
         wait = Number(res.headers.get("retry-after")) * 1000;
+        if (!wait && res.headers.get("x-ratelimit-remaining") === "0") {
+          const left = Number(res.headers.get("x-ratelimit-reset")) * 1000 - Date.now() + 1000;
+          if (left <= MAX_WAIT) wait = Math.max(1000, left);
+        }
         temporary = res.status >= 500 || res.status === 429 || (res.status === 403 && wait > 0);
       } catch (e) {
         reason = String(e);
