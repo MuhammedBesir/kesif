@@ -1,5 +1,6 @@
 import { daysBetween } from "../../bot/dates";
 import type { Card } from "../../bot/types";
+import { gain7 } from "./logic";
 
 export type Child = Node | string | null | false | undefined;
 type Props = Record<string, unknown>;
@@ -27,7 +28,7 @@ export function icon(path: string) {
   svg.append(p);
   return svg;
 }
-export const UNDO = "M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3", INFO = "M12 10.5V18M12 6v.01", CLOSE = "M6 6l12 12M18 6 6 18";
+export const UNDO = "M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3", INFO = "M12 10.5V18M12 6v.01", CLOSE = "M6 6l12 12M18 6 6 18", PLUS = "M12 5v14M5 12h14";
 
 export const number = (n: number) => n.toLocaleString("tr-TR");
 export const dayName = (date: string) => new Date(date).toLocaleDateString("tr-TR", { day: "numeric", month: "long", timeZone: "UTC" });
@@ -44,29 +45,40 @@ export function chart(card: Card) {
   return h("div", { class: "bars", role: "img", "aria-label": "Son günlerde eklenen yıldızlar" },
     ...card.days.map((d) => h("span", { style: `height:${(100 * d.count) / max}%`, title: `${dayName(d.date)}: ${number(d.count)} yıldız` })));
 }
-const grow = (card: Card, today: string, small: boolean) =>
-  h("div", { class: "grow" }, h("strong", {}, number(card.stars)), h("span", {}, "yıldız", h("br"), age(card, today)), small && chart(card));
 
 /** Destedeki kart; `place` 0 en üsttekidir. */
 export function cardView(card: Card, place: number, today: string) {
   const top = place === 0;
   const image = imageOf(card);
-  return h("article", { class: `card ${["top", "b1", "b2"][place]}`, "data-topic": card.topic, "aria-hidden": !top && "true", inert: !top },
+  return h("article", { class: `card block ${["top", "b1", "b2"][place]}`, "data-topic": card.topic, "aria-hidden": !top && "true", inert: !top },
     h("div", { class: "body" },
-      h("p", { class: "name" }, card.name), h("h2", {}, card.title), h("p", { class: "why" }, card.why),
+      h("div", { class: "ends" }, h("span", {}, card.topic), h("span", {}, age(card, today))),
+      h("h2", {}, card.title), h("p", { class: "why" }, card.why),
       h("div", { class: "frame" }, image ? h("img", { src: image, alt: "", draggable: "false" }) : chart(card)),
-      grow(card, today, !!image)),
+      h("div", { class: "ends foot" }, h("strong", {}, number(card.stars)), h("div", {}, h("p", {}, "yıldız"), h("p", {}, card.name)), image && chart(card))),
     top && h("div", { class: "stamp yes" }, "Kaydet"), top && h("div", { class: "stamp no" }, "Geç"));
+}
+
+/** Not duvarındaki renkli kare. */
+export function tile(card: Card, saved: boolean, onclick: () => void) {
+  const image = imageOf(card);
+  return h("li", { class: "tile block", "data-topic": card.topic },
+    h("h3", {}, h("button", { class: "open", onclick }, card.title)),
+    image && h("img", { src: image, alt: "", loading: "lazy" }),
+    h("div", { class: "ends" }, h("span", {}, number(card.stars)), saved && h("span", {}, "Kaydettin")));
 }
 
 /** Proje sayfasının değişmeyen bilgileri. */
 export function facts(card: Card, today: string): HTMLElement[] {
   const image = imageOf(card);
-  const rows: [string, string][] = [
-    ["Platform", card.platform], ["Kurulum", `${card.setup.level}. ${card.setup.note}`],
-    ["Lisans", card.license ?? "Belirtilmemiş"], ["Dikkat", card.caution]];
+  const cell = (name: string, value: string, more?: string) => h("div", {}, h("dt", {}, name), h("dd", {}, value, more ? h("small", {}, more) : null));
+  const peak = card.days.reduce((a, b) => (b.count > a.count ? b : a), card.days[0] ?? { date: today, count: 0 });
   return [
-    h("p", { class: "name" }, link(card.name)), h("h2", { id: "proje-adi" }, card.title), h("p", {}, card.why),
-    ...(image ? [h("img", { src: image, alt: "" })] : []), grow(card, today, true),
-    h("dl", {}, ...rows.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v))))];
+    h("header", {}, h("p", {}, link(card.name)), h("h2", { id: "proje-adi" }, card.title), h("p", { class: "why" }, card.why)),
+    ...(image ? [h("img", { class: "hero", src: image, alt: "" })] : []),
+    h("dl", { class: "stats" }, cell("Yıldız", number(card.stars)), cell("Son 7 günde", `+${number(gain7(card, today))}`), cell("Yaşı", `${daysBetween(card.createdAt, today)} gün`)),
+    ...(card.days.length > 4 ? [h("figure", { class: "daily" }, chart(card),
+      h("figcaption", { class: "ends" }, h("span", {}, dayName(card.days[0]!.date)), h("span", {}, `En çok ${dayName(peak.date)}: ${number(peak.count)}`), h("span", {}, dayName(card.days.at(-1)!.date))))] : []),
+    h("p", { class: "caution" }, h("strong", {}, "Dikkat"), card.caution),
+    h("dl", { class: "facts" }, cell("Kurulum", card.setup.level, card.setup.note), cell("Platform", card.platform), cell("Lisans", card.license ?? "Belirtilmemiş"))];
 }

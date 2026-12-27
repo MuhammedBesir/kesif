@@ -1,7 +1,7 @@
-import { daysBetween } from "../../bot/dates";
+import { addDays, daysBetween } from "../../bot/dates";
 import type { Card, ClubEntry, Week } from "../../bot/types";
-import { cardView, CLOSE, dayName, facts, h, icon, INFO, link, number, UNDO, type Child } from "./dom";
-import { deck, matches, rank, search, STATUSES, type Shared, type Status } from "./logic";
+import { cardView, CLOSE, dayName, facts, h, icon, INFO, link, number, PLUS, tile, UNDO, type Child } from "./dom";
+import { deck, matches, rank, search, similar, STATUSES, weeks, type Shared, type Status } from "./logic";
 import { GUEST, type Store } from "./store";
 
 /** updated: botun son çalıştığı gün */
@@ -20,6 +20,9 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
   let order = new Map<number, number>(); // kaydırırken yer değiştirmesin diye yalnızca yüklenince ve sekmeye dönünce hesaplanır
   let query = "";
   let shown = 60;
+  let archiveTopic: string | null = null;
+  let clubWeeks = 4;
+  let weekOpen = false;
   let busy = false;
   let undoable: number[] = [];
 
@@ -182,19 +185,26 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
     el.addEventListener("pointercancel", end);
   }
 
+  /** Konu düğmeleri; renkleri kartların renk anahtarıdır. */
+  function chips(cards: Card[], value: string | null, pick: (topic: string | null) => void) {
+    const topics = [...new Set(cards.map((c) => c.topic))].sort((a, b) => a.localeCompare(b, "tr"));
+    const chip = (label: string, t: string | null) => h("button", { "data-topic": t, "aria-pressed": String(value === t), onclick: () => pick(t) }, label);
+    return h("div", { class: "chips", role: "group", "aria-label": "Konu" }, chip("Hepsi", null), ...topics.map((t) => chip(t, t)));
+  }
+
   function discover(): Child[] {
     const cards = current();
-    const topics = [...new Set(data.cards.filter((c) => daysBetween(c.addedAt, today) <= 30).map((c) => c.topic))].sort((a, b) => a.localeCompare(b, "tr"));
-    const chip = (label: string, value: string | null) =>
-      h("button", { "aria-pressed": String(topic === value), onclick: () => { topic = value; render(); } }, label);
     const stale = data.updated ? daysBetween(data.updated, today) : 0;
     const views = cards.slice(0, 3).map((c, i) => cardView(c, i, today));
     if (views[0]) drag(views[0]);
     return [
       h("div", { class: "side" },
-        h("h1", {}, "İnsanlar bu hafta ne yapıyor?"), data.week && h("p", { class: "lead" }, data.week.text),
+        h("div", { class: `week${weekOpen ? " open" : ""}` },
+          h("h1", {}, "İnsanlar bu hafta ne yapıyor?"),
+          data.week && h("button", { class: "round", "aria-label": "Haftanın özeti", "aria-expanded": String(weekOpen), onclick: () => { weekOpen = !weekOpen; render(); } }, icon(weekOpen ? CLOSE : PLUS)),
+          data.week && h("p", {}, data.week.text)),
         stale > 2 && h("p", { class: "stale" }, `Kartlar ${stale} gündür yenilenmedi.`),
-        h("div", { class: "chips", role: "group", "aria-label": "Konu" }, chip("Hepsi", null), ...topics.map((t) => chip(t, t)))),
+        chips(data.cards.filter((c) => daysBetween(c.addedAt, today) <= 30), topic, (t) => { topic = t; render(); })),
       h("div", { class: "stage" },
         h("div", { class: "deck" }, ...(views.length ? views
           : [h("p", { class: "end" }, data.cards.length ? "Buradaki bütün projelere baktın. Yeni kartlar her sabah gelir." : "Henüz kart yok. İlk kartlar botun ilk çalışmasından sonra gelir.")])),
@@ -206,11 +216,7 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
     ];
   }
 
-  function row(id: number, note: string, control?: HTMLElement) {
-    const card = byId.get(id)!;
-    return h("li", { "data-topic": card.topic },
-      h("div", {}, h("p", {}, link(card.name)), h("h3", {}, h("button", { class: "open", onclick: () => openProject(id) }, card.title)), h("p", {}, note)), control);
-  }
+  const projectLink = (id: number) => h("h3", {}, h("button", { class: "open", onclick: () => openProject(id) }, byId.get(id)!.title));
 
   /** Son not ve toplam; listede yer kaplamadan konuşmanın sürdüğünü gösterir. */
   function noteLine(id: number) {
@@ -228,6 +234,7 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
       try {
         await store.setStatus(id, value);
         shared.status[id] = value;
+        render();
       } catch {
         say("Durum değişmedi. Yeniden dene.");
         select.value = shared.status[id] ?? "Denenecek";
@@ -238,73 +245,109 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
 
   function list(): Child[] {
     const guest = store.access !== "member";
-    const section = (title: string, empty: string, rows: HTMLElement[], kind = "list") =>
-      h("section", {}, h("h2", {}, title), rows.length ? h("ul", { class: kind }, ...rows) : h("p", {}, empty));
     const matched = listed();
     const matchedIds = new Set(matched.map(([id]) => id));
     const single = shared.swipes.filter((s) => s.saved && !matchedIds.has(s.repoId) && byId.has(s.repoId)).reverse();
-    const own = section("Senin kaydettiklerin", "Bir kartı sağa kaydırınca burada birikir.",
-      single.filter((s) => s.userId === me).map((s) => row(s.repoId, guest ? "Bu cihazda kayıtlı" : "Henüz başka kaydeden yok",
-        h("button", { class: "pill", onclick: async () => {
-          try { await store.undo(s.repoId); setLocal(s.repoId, null); undoable = undoable.filter((id) => id !== s.repoId); } catch { say("Çıkarılamadı. Yeniden dene."); }
-          render();
-        } }, "Çıkar"))));
-    if (guest) return [h("h1", {}, "Listemiz"), h("p", { class: "lead" }, accessNote()), account(), own];
+    const statusOf = (id: number) => shared.status[id] ?? "Denenecek";
+
+    const own = h("section", {}, h("h2", {}, "Senin kaydettiklerin"),
+      single.some((s) => s.userId === me)
+        ? h("ul", { class: "rows" }, ...single.filter((s) => s.userId === me).map((s) => h("li", { "data-topic": byId.get(s.repoId)!.topic },
+            h("div", {}, projectLink(s.repoId), h("p", {}, byId.get(s.repoId)!.name)),
+            h("button", { class: "pill", onclick: async () => {
+              try { await store.undo(s.repoId); setLocal(s.repoId, null); undoable = undoable.filter((id) => id !== s.repoId); } catch { say("Çıkarılamadı. Yeniden dene."); }
+              render();
+            } }, "Çıkar"))))
+        : h("p", {}, "Bir kartı sağa kaydırınca burada birikir."));
+    if (guest) return [h("div", { class: "intro" }, h("h1", {}, "Listen"), h("p", {}, accessNote()), account()), own];
+
+    const using = matched.filter(([id]) => statusOf(id) === "Kullanıyoruz").length;
+    const title = matched.length ? `${matched.length} projede buluştunuz${using ? `, ${using}\u00a0tanesini kullanıyorsunuz` : ""}.` : "Henüz aynı projede buluşmadınız.";
+    const friends = single.filter((s) => s.userId !== me);
     return [
-      h("h1", {}, "Listemiz"),
-      section("Birlikte deneyelim", "İki kişi aynı projeyi kaydedince burada görünür.",
-        matched.map(([id, users]) => row(id, `Kaydedenler: ${names(users)}`, h("div", { class: "team" }, noteLine(id), statusPicker(id)))), "blocks"),
-      section("Arkadaşlarının kaydettikleri", "Şu an bekleyen bir şey yok.",
-        single.filter((s) => s.userId !== me).map((s) => row(s.repoId, `Kaydeden: ${login(s.userId)}`,
-          h("button", { class: "pill", onclick: async () => { await record(s.repoId, true); render(); } }, "Ben de isterim")))),
+      h("div", { class: "intro" }, h("h1", {}, title), !matched.length && h("p", {}, "İki kişi aynı projeyi kaydedince burada yan yana gelir.")),
+      matched.length > 0 && h("div", { class: "board" }, ...STATUSES.map((state) => {
+        const items = matched.filter(([id]) => statusOf(id) === state);
+        return items.length > 0 && h("section", {}, h("h2", { class: "ends" }, h("span", {}, state), h("span", {}, String(items.length))),
+          h("ul", {}, ...items.map(([id, users]) => h("li", { class: "match-tile block", "data-topic": byId.get(id)!.topic },
+            h("p", {}, names(users)), projectLink(id), noteLine(id), statusPicker(id)))));
+      })),
+      friends.length > 0 && h("section", {}, h("h2", {}, "Arkadaşların bunları istiyor"),
+        h("ul", { class: "strip" }, ...friends.map((s) => h("li", { class: "tile block", "data-topic": byId.get(s.repoId)!.topic },
+          h("p", {}, login(s.userId)), projectLink(s.repoId),
+          h("button", { class: "pill solid", onclick: async () => { await record(s.repoId, true); render(); } }, "Ben de isterim"))))),
       own,
-      account(),
+      h("div", { class: "ends account" }, h("span", {}, `${store.me!.login} olarak girdin`), account()),
     ];
   }
 
   function archive(): Child[] {
     const results = h("div");
+    const filters = h("div");
+    const month = (date: string) => new Date(date).toLocaleDateString("tr-TR", { month: "long", year: "numeric", timeZone: "UTC" });
     const draw = () => {
-      const found = search(data.cards, query);
+      filters.replaceChildren(chips(data.cards, archiveTopic, (t) => { archiveTopic = t; shown = 60; draw(); }));
+      const found = search(data.cards, query).filter((c) => !archiveTopic || c.topic === archiveTopic);
       const page = found.slice(0, shown);
       const saved = mine();
-      const dates = [...new Set(page.map((c) => c.addedAt))];
       results.replaceChildren(
-        ...dates.map((date) => h("section", { class: "day" }, h("h2", {}, dayName(date)),
-          h("ul", { class: "list" }, ...page.filter((c) => c.addedAt === date).map((c) => row(c.id, `${c.topic}, ${number(c.stars)} yıldız`,
-            saved.get(c.id) ? h("span", { class: "done" }, "Kaydettin")
-              : h("button", { class: "pill", disabled: !loaded, onclick: async () => { await record(c.id, true); draw(); } }, "Kaydet")))))),
-        ...(found.length ? [] : [h("p", { class: "end" }, query.trim() ? "Aradığına uyan proje yok. Daha kısa bir kelime dene." : "Henüz kart yok.")]),
-        ...(found.length > shown ? [h("button", { class: "pill", onclick: () => { shown += 60; draw(); } }, "Daha fazla göster")] : []));
+        ...[...new Set(page.map((c) => month(c.addedAt)))].map((m) => h("section", {}, h("h2", { class: "ends" }, h("span", {}, m)),
+          h("ul", { class: "wall" }, ...page.filter((c) => month(c.addedAt) === m).map((c) => tile(c, saved.get(c.id) === true, () => openProject(c.id)))))),
+        ...(found.length ? [] : [h("p", { class: "end" }, query.trim() || archiveTopic ? "Aradığına uyan proje yok. Daha kısa bir kelime dene." : "Henüz kart yok.")]),
+        ...(found.length > shown ? [h("button", { class: "pill more", onclick: () => { shown += 60; draw(); } }, "Daha fazla göster")] : []));
     };
-    const input = h("input", { type: "search", placeholder: "Proje, konu ya da platform ara", "aria-label": "Arşivde ara", autocomplete: "off" });
+    const input = h("input", { type: "search", placeholder: "Ne arıyorsun?", "aria-label": "Arşivde ara", autocomplete: "off" });
     input.value = query;
     input.addEventListener("input", () => { query = input.value; shown = 60; draw(); });
     draw();
-    return [h("h1", {}, "Arşiv"), h("p", { class: "lead" }, "Bugüne kadar gösterilen bütün projeler."), input, results];
+    return [h("h1", { class: "quiet" }, "Arşiv"), input, filters, results];
   }
 
   function clubView(): Child[] {
-    const dates = [...new Set(data.club.map((c) => c.date))];
+    const all = weeks(data.club);
+    if (!all.length) return [h("div", { class: "intro" }, h("h1", {}, "20 bin kulübü"), h("p", {}, "Henüz kayıt yok."))];
     /** Kulübe girmeden kaç gün önce kartını gösterdik? */
     const lead = (c: ClubEntry) => { const card = byId.get(c.id); return card ? daysBetween(card.addedAt, c.date) : 0; };
     const early = data.club.filter((c) => lead(c) > 0).length;
+    const recent = data.club.filter((c) => c.date >= addDays(today, -90)).length;
+    const span = (start: string, end: string) => (start.slice(0, 7) === end.slice(0, 7) ? `${Number(start.slice(8))}-${dayName(end)}` : `${dayName(start)} - ${dayName(end)}`);
+
+    const bars = all.slice(0, 13).reverse();
+    const max = Math.max(...bars.map((w) => w.entries.length));
+    const peak = bars.findIndex((w) => w.entries.length === max);
+    const jump = (start: string) => {
+      clubWeeks = Math.max(clubWeeks, all.findIndex((w) => w.start === start) + 1);
+      render();
+      document.getElementById(`hafta-${start}`)?.scrollIntoView?.({ behavior: "smooth" });
+    };
     return [
-      h("h1", {}, "20 bin kulübü"), h("p", { class: "lead" }, `20 bin yıldızı yeni geçen projeler.${early ? ` Bunlardan ${early} projeyi önceden göstermiştik.` : ""}`),
-      ...dates.map((date) => h("section", { class: "day" }, h("h2", {}, dayName(date)),
-        h("ul", { class: "list" }, ...data.club.filter((c) => c.date === date).map((c) =>
-          h("li", {}, h("div", {}, h("h3", {}, link(c.name)), h("p", {}, c.description),
-            h("p", {}, `${number(c.stars)} yıldız${c.language ? `, ${c.language}` : ""}`)),
-            lead(c) > 0 && h("button", { class: "early", onclick: () => openProject(c.id) }, `${lead(c)} gün önce göstermiştik`)))))),
-      !dates.length && h("p", { class: "end" }, "Henüz kayıt yok."),
+      h("div", { class: "club-top" },
+        h("h1", {}, h("strong", {}, String(recent)), " proje son 90 günde 20 bin yıldızı geçti."),
+        h("figure", { class: "weekly" },
+          h("figcaption", {}, "Haftada geçen proje sayısı"),
+          h("div", { class: "plot" }, ...bars.map((w, i) => h("button", { "aria-label": `${span(w.start, w.end)}: ${w.entries.length} proje`, onclick: () => jump(w.start) },
+            h("span", { class: `value${i === peak || i === bars.length - 1 ? " shown" : ""}` }, String(w.entries.length)),
+            h("i", { style: `height:${(100 * w.entries.length) / max}%` })))),
+          h("div", { class: "ends" }, h("span", {}, dayName(bars[0]!.start)), h("span", {}, "Bu hafta sürüyor")))),
+      early > 0 && h("p", { class: "early-total" }, `Bunlardan ${early} projeyi önceden göstermiştik.`),
+      ...all.slice(0, clubWeeks).filter((w) => w.entries.length).map((w) => h("section", { id: `hafta-${w.start}` },
+        h("h2", { class: "ends" }, h("span", {}, span(w.start, w.end)), h("span", {}, String(w.entries.length))),
+        h("ul", { class: "ledger" }, ...w.entries.map((c) => h("li", {},
+          h("span", { class: "day" }, String(Number(c.date.slice(8)))),
+          h("div", {}, h("h3", {}, link(c.name)), h("p", {}, c.description),
+            lead(c) > 0 && h("button", { class: "early", onclick: () => openProject(c.id) }, `${lead(c)} gün önce göstermiştik`)),
+          h("span", { class: "sum" }, number(c.stars), h("small", {}, c.language ?? ""))))))),
+      all.length > clubWeeks && h("button", { class: "pill more", onclick: () => { clubWeeks += 4; render(); } }, "Daha eski haftalar"),
     ];
   }
 
   // Proje sayfası: adresi #proje/<id>, telefonun geri tuşu kapatır.
   const inAddress = () => Number(location.hash.match(/^#proje\/(\d+)$/)?.[1] ?? 0);
   function openProject(id: number) {
-    history.pushState({ sheet: true }, "", `#proje/${id}`);
+    if (sheet.open) history.replaceState(history.state, "", `#proje/${id}`); // benzer projeye geçiş: kapatınca başladığı yere dönsün
+    else history.pushState({ sheet: true }, "", `#proje/${id}`);
     drawProject(id);
+    sheet.scrollTop = 0;
   }
   function followAddress() {
     const id = inAddress();
@@ -343,13 +386,16 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
       await record(id, true);
       render();
     };
-    sheet.replaceChildren(h("article", { "data-topic": card.topic },
-      h("button", { class: "round close", "aria-label": "Kapat", onclick: () => sheet.close() }, icon(CLOSE)),
+    const others = similar(card, data.cards);
+    sheet.replaceChildren(h("article", { class: "block", "data-topic": card.topic },
+      h("div", { class: "ends top-line" }, h("span", {}, card.topic), h("button", { class: "round", "aria-label": "Kapat", onclick: () => sheet.close() }, icon(CLOSE))),
       ...facts(card, today),
-      h("div", { class: "pair" },
-        h("button", { class: "pill solid", disabled: !loaded, onclick: toggle }, saved ? "Listemden çıkar" : "Kaydet"),
-        h("button", { class: "pill", onclick: share }, "Paylaş")),
-      tell, store.access === "member" && notesView(id, draft)));
+      store.access === "member" && notesView(id, draft),
+      others.length > 0 && h("section", { class: "more-like" }, h("h3", {}, `${card.topic} konusunda başka projeler`),
+        h("ul", { class: "wall" }, ...others.map((c) => tile(c, mine().get(c.id) === true, () => openProject(c.id))))),
+      h("div", { class: "dock" }, tell, h("div", { class: "pair" },
+        h("button", { class: "pill", onclick: share }, "Paylaş"),
+        h("button", { class: "pill solid", disabled: !loaded, onclick: toggle }, saved ? "Listemden çıkar" : "Kaydet")))));
     if (!sheet.open) sheet.showModal();
   }
 
@@ -394,7 +440,7 @@ export async function mount(root: HTMLElement, store: Store, data: PageData, tod
       h("button", { "aria-current": t === tab && "page", onclick: async () => { if (t === "Listemiz") await reload(); go(t); } },
         t, t === "Listemiz" && fresh > 0 && h("span", { class: "badge", "aria-label": `${fresh} yeni eşleşme` }, String(fresh)))));
     const parts = tab === "Kulüp" ? clubView() : tab === "Arşiv" ? archive() : !loaded ? retryView() : tab === "Keşfet" ? discover() : list();
-    view.className = tab === "Keşfet" ? "discover" : "reading";
+    view.className = { "Keşfet": "discover", "Listemiz": "team-page", "Arşiv": "archive", "Kulüp": "club" }[tab];
     view.replaceChildren(...parts.filter((p): p is Node | string => !!p));
     if (focused) [...root.querySelectorAll<HTMLElement>("nav button, main button")].find((b) => label(b) === focused)?.focus({ preventScroll: true });
   }

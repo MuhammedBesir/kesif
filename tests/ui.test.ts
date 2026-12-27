@@ -305,3 +305,22 @@ it("klavyeyle basılan düğmede odak kalır", async () => {
   button("Geç").focus(); await click("Geç");
   expect(document.activeElement!.textContent).toBe("Geç");
 });
+
+it("durum değişince proje panoda yer değiştirir", async () => {
+  await start(new MemoryStore(ada, [ada, can], [{ userId: "a", repoId: 1, saved: true }, { userId: "b", repoId: 1, saved: true }]));
+  await click("Listemiz");
+  expect(root.querySelector("main h1")!.textContent).toBe("1 projede buluştunuz.");
+  const s = root.querySelector("select")!; s.value = "Kullanıyoruz"; s.dispatchEvent(new Event("change", { bubbles: true })); await settle();
+  expect(root.querySelector("select")!.closest("section")!.querySelector("h2")!.textContent).toContain("Kullanıyoruz");
+  expect(root.querySelector("main h1")!.textContent).toBe("1 projede buluştunuz, 1\u00a0tanesini kullanıyorsunuz.");
+});
+
+it("benzer projeye geçip kapatınca başladığı yere döner", async () => {
+  await start(new MemoryStore(ada, [ada]));
+  await click("Detay");
+  ([...sheet()!.querySelectorAll<HTMLButtonElement>(".wall button")].find((b) => b.textContent === "Proje 2"))!.click(); await settle();
+  expect(sheet()!.querySelector("h2")!.textContent).toBe("Proje 2");
+  await click("Kapat"); await settle();
+  expect(sheet()).toBeNull();
+  expect(location.hash).toBe("");
+});

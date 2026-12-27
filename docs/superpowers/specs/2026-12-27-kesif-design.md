@@ -13,6 +13,14 @@ Aşağıdaki kararlar bu belgenin ilgili bölümlerinin yerine geçer:
 - **Kartlar bilgisayardaki CLIProxy üzerinden yazılır** (kullanıcı). Proxy yalnızca o bilgisayardan erişilebildiği için bot GitHub Actions yerine aynı bilgisayarda çalışır ve sonucu depoya gönderir.
 - **Görünüm Open Design koleksiyonundaki Figma stilidir** (Open Design: kullanıcı, Figma: öneri). Değerler kökteki `DESIGN.md` dosyasındadır. Taslaktaki görünüm geçersizdir, kaydırma davranışı aynıdır.
 - **Davet yok** (kullanıcı). GitHub ile giren herkes üye olur ve ortak listeyi görür. Giriş yapmayan da kaydedebilir; kayıtları kendi cihazında durur, girince ortak listeye taşınır.
+- **Geliştirmeler** (kullanıcı: "geliştirebildiğin kadar geliştir", "tüm sayfaları baştan tasarla"; içerik seçimi öneri):
+  - Deste kişiye göre sıralanır: en az 5 kaydırmadan sonra sevilen konular, arkadaşın kaydettikleri ve yeniler öne gelir. Hiçbir kart elenmez.
+  - Üyeler projelere not yazar (en çok 500 karakter, kişi başı 300). Herkes yalnızca kendi notunu siler.
+  - Arşiv sekmesi bütün kartları arama ve konu süzgeciyle gösterir.
+  - Her projenin sayfası (`#proje/<id>`) ve önizlemeli paylaşma adresi (`/p/<id>`) vardır.
+  - Kulüpte, önceden gösterilmiş projelerde "N gün önce göstermiştik" yazar; üstte haftalık grafik bulunur.
+  - Telefona kurulabilir ve internetsiz açılır (`web/public/sw.js`).
+  - Çıkarılan üye (`members.removed`) yeniden girince geri gelmez.
 - Tarama GraphQL yerine REST aramasıyla yapılır.
 - Oyun hileleri, kırılmış yazılımlar ve aynı gün neredeyse aynı yıldızla açılmış kalabalıklar da gösterilmez.
 

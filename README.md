@@ -20,8 +20,9 @@ Bot için `~/.config/kesif/env` (izinleri `600`): `ANTHROPIC_BASE_URL` ve `ANTHR
 
 ## Sık gerekenler
 
-- **Üye çıkar:** `delete from members where login = 'kullanici';` Yeniden giriş yaparsa tekrar üye olur.
+- **Üye çıkar:** `update members set removed = true where login = 'kullanici';` Yeniden giriş yapsa da geri gelmez.
 - **Botu şimdi çalıştır:** `systemctl --user start kesif`
+- **Bot hata verirse** masaüstünde bildirim çıkar, eski kartlar yayında kalır. Kartlar 2 günden uzun yenilenmezse sayfa da söyler.
 - **Botun kaydı:** `journalctl --user -u kesif`
 - **Botu durdur:** `systemctl --user disable --now kesif.timer`
 - **Daha çok ya da az kart:** `bot/config.ts` içindeki `general.gain` ve `maxCards`

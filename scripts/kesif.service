@@ -2,6 +2,7 @@
 Description=Keşif: günlük proje taraması
 Wants=network-online.target
 After=network-online.target cliproxyapi.service
+OnFailure=kesif-hata.service
 
 [Service]
 Type=oneshot

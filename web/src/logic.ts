@@ -1,5 +1,5 @@
-import { daysBetween } from "../../bot/dates";
-import type { Card } from "../../bot/types";
+import { addDays, daysBetween } from "../../bot/dates";
+import type { Card, ClubEntry } from "../../bot/types";
 import { STATUSES, type Status } from "../../shared/status";
 
 export { STATUSES, type Status };
@@ -48,3 +48,22 @@ export function matches(swipes: Swipe[]): Map<number, string[]> {
   for (const s of swipes) if (s.saved) savers.set(s.repoId, [...(savers.get(s.repoId) ?? []), s.userId]);
   return new Map([...savers].filter(([, users]) => users.length >= 2));
 }
+
+export type ClubWeek = { start: string; end: string; entries: ClubEntry[] };
+/** Kulüp kayıtları pazartesi başlayan haftalara bölünür; aradaki boş haftalar da listelenir. */
+export function weeks(club: ClubEntry[]): ClubWeek[] {
+  const monday = (date: string) => addDays(date, -((new Date(date).getUTCDay() + 6) % 7));
+  const dates = club.map((c) => c.date).sort();
+  if (!dates.length) return [];
+  const out: ClubWeek[] = [];
+  for (let start = monday(dates.at(-1)!); start >= monday(dates[0]!); start = addDays(start, -7)) {
+    const end = addDays(start, 6);
+    out.push({ start, end, entries: club.filter((c) => c.date >= start && c.date <= end) });
+  }
+  return out;
+}
+
+export const similar = (card: Card, cards: Card[]) =>
+  cards.filter((c) => c.id !== card.id && c.topic === card.topic).sort((a, b) => b.addedAt.localeCompare(a.addedAt)).slice(0, 3);
+
+export const gain7 = (card: Card, today: string) => card.days.reduce((sum, d) => (d.date >= addDays(today, -6) ? sum + d.count : sum), 0);

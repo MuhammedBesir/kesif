@@ -1,0 +1,6 @@
+[Unit]
+Description=Keşif botu hata verince masaüstü bildirimi göster
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/notify-send --app-name=Keşif --urgency=critical "Keşif botu çalışmadı" "Eski kartlar yayında. Ayrıntı: journalctl --user -u kesif"

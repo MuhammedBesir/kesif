@@ -15,7 +15,11 @@ async function open(): Promise<Store> {
   if (import.meta.env.DEV && location.search === "?deneme") {
     const ada = { userId: "a", login: "ada" }, can = { userId: "b", login: "can" };
     const cards = await json<PageData["cards"]>("cards");
-    return new MemoryStore(ada, [ada, can], cards.slice(0, 2).map((c) => ({ userId: "b", repoId: c.id, saved: true })));
+    const by = (userId: string, from: number, to: number) => cards.slice(from, to).map((c) => ({ userId, repoId: c.id, saved: true }));
+    const store = new MemoryStore(ada, [ada, can], [...by("a", 7, 11), ...by("b", 8, 14)]);
+    store.status = { [cards[8]!.id]: "Kullanıyoruz" };
+    store.notes = [{ id: 1, userId: "b", repoId: cards[8]!.id, text: "Kurdum, 10 dakikada çalıştı. Hafta sonu birlikte bakalım mı?", at: "2026-12-27T10:00:00Z" }];
+    return store;
   }
   try {
     return await createStore();
