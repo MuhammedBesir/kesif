@@ -5,7 +5,7 @@ import type { AI } from "./card";
 import { config } from "./config";
 import { toDate } from "./dates";
 import { GitHub } from "./github";
-import { fetchAvatar, fetchImages, imageUrls } from "./image";
+import { fetchAvatar, fetchImages, imageUrls, socialImage } from "./image";
 import { emptyData, runDaily } from "./run";
 
 const root = process.env.OUT_DIR ?? ".";
@@ -37,7 +37,12 @@ const { data, images, details } = await runDaily({
   gh: new GitHub(token),
   ai: (maxCards > 0 ? new Anthropic().messages : null) as unknown as AI,
   pictures: async (readme, repo) => {
-    const [shots, avatar] = await Promise.all([fetchImages(imageUrls(readme ?? "", repo), config.maxImages), fetchAvatar(repo.name)]);
+    let shots = await fetchImages(imageUrls(readme ?? "", repo), config.maxImages);
+    if (!shots.length) {
+      const social = await socialImage(repo.name);
+      shots = social ? [social] : [];
+    }
+    const avatar = await fetchAvatar(repo.name);
     return { shots, avatar };
   },
   avatar: (name) => fetchAvatar(name),

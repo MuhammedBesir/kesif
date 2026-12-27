@@ -27,7 +27,7 @@ export function imageUrls(readme: string, repo: Repo): string[] {
 const trusted = (url: string) => {
   if (!url) return true; // sahte fetch
   const host = new URL(url).hostname;
-  return host === "github.com" || host.endsWith(".githubusercontent.com");
+  return host === "github.com" || host.endsWith(".githubusercontent.com") || host.endsWith(".githubassets.com");
 };
 
 async function download(url: string, fetchFn: typeof fetch): Promise<Buffer | null> {
@@ -43,6 +43,18 @@ async function download(url: string, fetchFn: typeof fetch): Promise<Buffer | nu
   return Buffer.concat(parts);
 }
 
+async function toWebp(raw: Buffer): Promise<Buffer | null> {
+  try {
+    const img = sharp(raw, { limitInputPixels: 50_000_000 });
+    const { width = 0, height = 0 } = await img.metadata();
+    if (width < 300 || height < 80) return null;
+    const small = await img.resize({ width: 720, height: 900, fit: "inside", withoutEnlargement: true }).webp({ quality: 65 }).toBuffer();
+    return small.length < 3000 ? null : small; // ayırıcı çizgi ya da düz renk
+  } catch {
+    return null;
+  }
+}
+
 /** README sırasıyla en çok `max` görseli 720 piksellik webp olarak döndürür; küçükleri, bozukları ve yinelenenleri atlar. */
 export async function fetchImages(urls: string[], max: number, fetchFn: typeof fetch = fetch): Promise<Buffer[]> {
   const found: Buffer[] = [];
@@ -50,18 +62,33 @@ export async function fetchImages(urls: string[], max: number, fetchFn: typeof f
     if (found.length >= max) break;
     try {
       const raw = await download(url, fetchFn);
-      if (!raw) continue;
-      const img = sharp(raw, { limitInputPixels: 50_000_000 });
-      const { width = 0, height = 0 } = await img.metadata();
-      if (width < 300 || height < 80) continue;
-      const small = await img.resize({ width: 720, height: 900, fit: "inside", withoutEnlargement: true }).webp({ quality: 65 }).toBuffer();
-      if (small.length < 3000) continue; // ayırıcı çizgi ya da düz renk
-      if (!found.some((f) => f.equals(small))) found.push(small);
+      const small = raw && await toWebp(raw);
+      if (small && !found.some((f) => f.equals(small))) found.push(small);
     } catch {
       // bozuk ya da ulaşılamayan görsel: sıradakine geç
     }
   }
   return found;
+}
+
+/** README'de görsel yoksa deponun GitHub sayfasındaki sosyal önizleme (og:image). */
+export async function socialImage(name: string, fetchFn: typeof fetch = fetch): Promise<Buffer | null> {
+  try {
+    const res = await fetchFn(`https://github.com/${name}`, {
+      headers: { "user-agent": "kesif" }, signal: AbortSignal.timeout(20_000),
+    });
+    if (!res.ok || !res.body) return null;
+    const html = await res.text();
+    const src = html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i)?.[1]
+      ?? html.match(/<meta[^>]+content="([^"]+)"[^>]+property="og:image"/i)?.[1];
+    if (!src) return null;
+    const host = new URL(src).hostname;
+    if (!host.endsWith(".githubusercontent.com") && !host.endsWith(".githubassets.com")) return null;
+    const raw = await download(src, fetchFn);
+    return raw && await toWebp(raw);
+  } catch {
+    return null;
+  }
 }
 
 /** Proje sahibinin GitHub resmi, 144 piksel. */
