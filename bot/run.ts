@@ -152,6 +152,11 @@ async function writeCards(deps: Deps, data: Data, out: Output): Promise<void> {
   const outage = failures.find((f) => !(f.error instanceof CardError));
   if (outage && written === 0) throw outage.error;
   for (const { repo, job, error } of failures) {
+    // Kota, yoğunluk ve bağlantı hataları projeyle ilgili değildir; 400 ise bu istek için kalıcıdır.
+    if (!(error instanceof CardError) && (error as { status?: number }).status !== 400) {
+      log(`${repo.name} sonraki çalışmaya kaldı: ${String(error).slice(0, 160)}`);
+      continue;
+    }
     const n = (state.attempts[repo.id] ?? 0) + 1;
     state.attempts[repo.id] = n;
     log(`${repo.name}, ${n}. deneme: ${error}`);

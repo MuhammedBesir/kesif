@@ -78,6 +78,19 @@ describe("kartlar", () => {
     expect(b.cards.find((c) => c.id === 1)).toMatchObject({ stars: 7000, days: [{ date: TODAY, count: 5 }] });
     expect([b.state.queue.map((r) => r.id), b.state.attempts]).toEqual([[3], {}]);
   });
+  it("kota ya da bağlantı hatası deneme hakkı yakmaz, geçersiz istek yakar", async () => {
+    const { deps, ai } = setup([hot(1), hot(2), hot(3), hot(4)]);
+    ai.parse.mockImplementation(async (p: any) => {
+      const text = JSON.stringify(p.messages);
+      if (text.includes("s2/p2")) throw Object.assign(new Error("yoğun"), { status: 429 });
+      if (text.includes("s3/p3")) throw new Error("bağlantı koptu");
+      if (text.includes("s4/p4")) throw Object.assign(new Error("geçersiz"), { status: 400 });
+      return { stop_reason: "end_turn", parsed_output: good };
+    });
+    const { data } = await runDaily(deps, filled());
+    expect(data.state.attempts).toEqual({ 4: 1 });
+    expect(data.state.queue.map((q) => q.id).sort()).toEqual([2, 3, 4]);
+  });
   it("uygunsuz projeyi gizler ve bir daha sormaz", async () => {
     const { deps, ai } = setup([hot(1)]);
     ai.parse.mockResolvedValue({ stop_reason: "end_turn", parsed_output: { ...good, unsuitable: true } });
