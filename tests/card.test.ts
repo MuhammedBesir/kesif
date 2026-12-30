@@ -60,6 +60,11 @@ describe("writeCard", () => {
     await expect(writeCard(real(200, cut) as any, repo(), "x", TODAY)).rejects.toBeInstanceOf(CardError);
     await expect(writeCard(real(400, { type: "error", error: { type: "invalid_request_error", message: "credit" } }) as any, repo(), "x", TODAY)).rejects.not.toBeInstanceOf(CardError);
   });
+  it("modelin reddi kart hatasıdır, biten bakiye değildir", async () => {
+    const api = (message: string) => new Anthropic({ apiKey: "x", maxRetries: 0, fetch: async () => Response.json({ type: "error", error: { type: "invalid_request_error", message } }, { status: 400 }) }).messages;
+    await expect(writeCard(api("claude refusal (cyber): Cyber safeguards flagged this message.") as any, repo(), "x", TODAY)).rejects.toBeInstanceOf(CardError);
+    await expect(writeCard(api("Your credit balance is too low") as any, repo(), "x", TODAY)).rejects.not.toBeInstanceOf(CardError);
+  });
   it("README yoksa bunu söyler ve yine yazar", async () => {
     for (const readme of [null, "  "]) {
       const a = ai(out);

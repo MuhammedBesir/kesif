@@ -50,7 +50,9 @@ async function ask(ai: AI, schema: z.ZodType, system: string, content: string): 
     output_config: { effort: "medium", format: zodOutputFormat(schema) },
   }).catch((e: unknown) => {
     // SDK yarım ya da şemaya uymayan cevapta kendi hatasını verir; hesap ve bağlantı hataları APIError'dır.
-    throw e instanceof AnthropicError && !(e instanceof APIError) ? new CardError(e.message) : e;
+    // Proxy, modelin reddini 400 olarak iletir; bu yalnızca o projeyle ilgilidir, bütün çalışmayı durdurmamalı.
+    const refused = e instanceof APIError && e.status === 400 && /refusal|safeguards/i.test(e.message);
+    throw refused || (e instanceof AnthropicError && !(e instanceof APIError)) ? new CardError(e.message) : e;
   });
   if (res.stop_reason !== "end_turn" || !res.parsed_output) throw new CardError(`Kart yazılamadı: ${res.stop_reason}`);
   return res.parsed_output;
