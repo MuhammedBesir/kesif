@@ -3,8 +3,13 @@ Description=Keşif: günlük proje taraması
 Wants=network-online.target
 After=network-online.target cliproxyapi.service
 OnFailure=kesif-hata.service
+StartLimitIntervalSec=6h
+StartLimitBurst=4
 
 [Service]
 Type=oneshot
 ExecStart=%h/kesif/scripts/gunluk.sh
-TimeoutStartSec=30min
+TimeoutStartSec=80min
+# Bir şey ters giderse 15 dakika sonra yeniden dener; 4 denemeden sonra bildirim gösterir
+Restart=on-failure
+RestartSec=15min

@@ -69,11 +69,23 @@ const base = (repo: Repo, today: string) => ({
   stars: repo.stars, createdAt: repo.createdAt, addedAt: today, days: [], image: null,
 });
 
-/** Komut yalnızca README'de aynen geçiyorsa gösterilir: uydurma ya da araya sokulmuş komut sayfaya çıkamaz. */
-function verified(command: string, readme: string | null): string | null {
-  const flat = (t: string) => t.replace(/\s+/g, " ").trim();
+/**
+ * Komut yalnızca README'nin görünen bir kod satırıyla aynıysa gösterilir: uydurma ya da araya sokulmuş komut sayfaya çıkamaz.
+ * İnternetten indirip çalıştıran, zincirlenen ya da görünmez karakter taşıyan komutlar hiç gösterilmez.
+ */
+export function verified(command: string, readme: string | null): string | null {
+  const flat = (t: string) => t.replace(/^\s*[$>]\s+/, "").replace(/\s+/g, " ").trim();
   const c = flat(command);
-  return c && c.length <= 200 && readme && flat(readme).includes(c) ? c : null;
+  if (!c || c.length > 200 || !readme || /[\p{Cc}\p{Cf}]/u.test(command) || /[|;&`<>]|\$\(/.test(c)) return null;
+  const lines: string[] = [];
+  let fence = "";
+  for (const line of readme.replace(/<!--[\s\S]*?(?:-->|$)/g, "").split("\n")) {
+    const mark = line.match(/^\s{0,3}(`{3,}|~{3,})/)?.[1];
+    if (mark && (!fence || mark.startsWith(fence))) fence = fence ? "" : mark;
+    else if (fence) lines.push(line);
+    else lines.push(...[...line.matchAll(/`([^`]{1,220})`|<code>([^<]{1,220})<\/code>/g)].map((m) => (m[1] ?? m[2])!));
+  }
+  return lines.some((l) => flat(l) === c || flat(l.replace(/\s#\s.*$/, "")) === c) ? c : null;
 }
 
 export async function writeCard(ai: AI, repo: Repo, readme: string | null, today: string): Promise<{ card: Card; detail: Detail } | "hidden"> {

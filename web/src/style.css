@@ -173,6 +173,7 @@ dialog::backdrop { background: rgb(0 0 0 / .6); }
 .steps li::before { content: counter(s); flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--tile); color: var(--text); font-size: 14px; font-weight: 700; line-height: 26px; text-align: center; }
 .steps span { min-width: 0; overflow-wrap: anywhere; }
 .command { display: flex; align-items: center; margin-top: 14px; padding-left: 16px; border-radius: 12px; background: var(--raised); }
+.command + .small { margin-top: 8px; }
 code { flex: 1; min-width: 0; padding: 12px 0; font: 14px/20px ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; }
 .growth .bars { display: flex; align-items: flex-end; gap: 2px; height: 110px; margin-top: 8px; border-bottom: 1px solid var(--muted); }
 .growth .bars span { flex: 1; max-width: 24px; height: 100%; display: flex; align-items: flex-end; }
