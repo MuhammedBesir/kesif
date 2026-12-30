@@ -46,13 +46,18 @@ describe("fetchImages", () => {
 
 describe("socialImage", () => {
   const page = (src: string) => new Response(`<html><head><meta property="og:image" content="${src}"></head></html>`);
-  it("depo sayfasındaki sosyal önizlemeyi indirir", async () => {
+  it("proje sahibinin yüklediği kapağı indirir", async () => {
     const img = await png(1200);
     const f = (async (u: any) => String(u).startsWith("https://github.com/")
-      ? page("https://opengraph.githubassets.com/x/ada/lamba") : new Response(img)) as typeof fetch;
+      ? page("https://repository-images.githubusercontent.com/1/kapak") : new Response(img)) as typeof fetch;
     const out = await socialImage("ada/lamba", f);
     expect(out).not.toBeNull();
     expect((await sharp(out!).metadata()).format).toBe("webp");
+  });
+  it("GitHub'ın otomatik ürettiği kartı almaz", async () => {
+    const f = (async (u: any) => String(u).startsWith("https://github.com/")
+      ? page("https://opengraph.githubassets.com/x/ada/lamba") : new Response(await png(1200))) as typeof fetch;
+    expect(await socialImage("ada/lamba", f)).toBeNull();
   });
   it("yabancı alan adını ve görseli olmayan sayfayı reddeder", async () => {
     const disari = (async () => page("https://izle.example/a.png")) as typeof fetch;

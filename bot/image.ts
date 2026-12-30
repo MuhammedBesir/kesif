@@ -83,7 +83,8 @@ export async function socialImage(name: string, fetchFn: typeof fetch = fetch): 
       ?? html.match(/<meta[^>]+content="([^"]+)"[^>]+property="og:image"/i)?.[1];
     if (!src) return null;
     const host = new URL(src).hostname;
-    if (!host.endsWith(".githubusercontent.com") && !host.endsWith(".githubassets.com")) return null;
+    // opengraph.githubassets.com, GitHub'ın ad ve sayılardan ürettiği beyaz karttır; görsel yerine geçmez.
+    if (host !== "repository-images.githubusercontent.com") return null;
     const raw = await download(src, fetchFn);
     return raw && await toWebp(raw);
   } catch {

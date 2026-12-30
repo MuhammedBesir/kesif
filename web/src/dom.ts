@@ -86,7 +86,7 @@ type Pictured = { name: string; image?: string | null; avatar?: string | null };
 /** Büyük görsel; yoksa projenin logosu ve adı. */
 export function cover(card: Pictured) {
   if (isLocal(card.image)) return h("img", { class: "shot", src: card.image, alt: "", draggable: "false", onload: fit });
-  return h("div", { class: "shot plate" }, logo(card), h("b", {}, shortName(card.name)));
+  return h("div", { class: "shot plate" }, isLocal(card.avatar) && h("img", { class: "glow", src: card.avatar, alt: "", draggable: "false" }), logo(card));
 }
 /** Uygulama simgesi gibi duran proje logosu. */
 export function logo(card: Pictured) {
